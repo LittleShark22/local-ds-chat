@@ -1,0 +1,41 @@
+/* ==========================================================================
+   responsive.css ｜ 响应式层：窄屏与中等宽度适配
+   --------------------------------------------------------------------------
+   @media (max-width:880px) 侧栏变抽屉，多窗口在竖屏下改为上下排列
+   必须最后加载：同一优先级下，后出现的规则覆盖前面的规则
+   ========================================================================== */
+@media (max-width:880px){
+  .pane-rail{display:none!important}
+  #sidebar{
+    position:fixed;left:0;top:0;bottom:0;width:min(86vw,320px);
+    transform:translateX(-104%);transition:transform .26s ease;
+    box-shadow:var(--shadow-lg);
+  }
+  #sidebar.open{transform:none}
+  #sidebarOverlay{display:block}
+  #sidebarOverlay.show{opacity:1;pointer-events:auto}
+  .mobile-only{display:inline-flex}
+  .sidebar-toggle{width:18px;height:58px;top:50%}
+  #app:not(.sidebar-collapsed) .sidebar-toggle,
+  #app.sidebar-collapsed .sidebar-toggle{left:0}
+  .sidebar-head{height:46px;flex-basis:46px;padding:0 10px}
+  #workspace[data-layout="2"],#workspace[data-layout="3"]{grid-template-columns:1fr}
+  #workspace[data-layout="2"]{grid-template-rows:repeat(2,minmax(0,1fr))}
+  #workspace[data-layout="3"]{grid-template-rows:repeat(3,minmax(0,1fr))}
+  .pane-head{height:46px;flex-basis:46px;padding:0 8px 0 10px;gap:6px}
+  .pane-head .chat-title{font-size:12.5px}
+  .pane-actions .icon-btn{width:27px;height:27px}
+  .pane-viewport{padding:46px 0 80px}
+  .pane-messages{padding:18px 12px 26px 24px}
+  .pane-composer-wrap{padding:0 18px 14px}
+  .composer{padding:7px 10px 6px;border-radius:16px}
+  .suggestions{grid-template-columns:1fr}
+  .row{grid-template-columns:1fr}
+  .msg.user .bubble{max-width:90%}
+  .msg.assistant .msg-body{max-width:calc(100% - 38px)}
+  #retryBanner{top:9px;left:12px;right:12px;transform:none;width:auto;max-width:none}
+  .modal{padding:12px}
+  .modal-card{padding:20px;border-radius:16px}
+  .composer-status{max-width:132px;padding:3px 9px;font-size:10px}
+  .composer-status .status-text{max-width:82px}
+}

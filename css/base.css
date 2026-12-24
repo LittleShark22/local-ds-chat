@@ -1,0 +1,268 @@
+/* ==========================================================================
+   base.css ｜ 基础层：设计变量、页面重置、通用工具类
+   --------------------------------------------------------------------------
+   1. :root 是浅色主题的“设计令牌”，换颜色只改这里
+   2. [data-theme="dark"] 把同一批令牌换成深色值，其他文件只认令牌；
+      切换时 js/theme.js 会给 <html> 加上 data-theme="dark"
+   3. 之后是全局重置（盒模型、滚动条、选区）和少量原子类（.hidden / .muted）
+   4. 必须最先加载，后面三个文件都用它的变量
+   ========================================================================== */
+:root{
+  color-scheme: light;
+
+  /* 底色：白 / 浅灰，全部是纯色，没有渐变 */
+  --bg:#ffffff;
+  --bg-2:#f7f8fa;
+  --sidebar:#f9fafb;
+  --panel:#ffffff;
+  --panel-2:#f2f4f7;
+  --conv-bg:#f6f7f9;
+  --conv-hover-bg:#ffffff;
+  --conv-active-border:rgba(77,107,254,.30);
+
+  /* 线条与文字 */
+  --border:#e6e8ec;
+  --border-strong:#d8dce3;
+  --text:#1f2329;
+  --text-2:#414852;
+  --muted:#8a919c;
+
+  /* 主色：DeepSeek 蓝 */
+  --accent:#4d6bfe;
+  --accent-2:#3b5bdb;
+  --accent-3:#7c5cff;
+  --accent-soft:rgba(77,107,254,.1);
+
+  /* 状态色 */
+  --danger:#e5484d;
+  --danger-soft:rgba(229,72,77,.1);
+  --warn:#b7791f;
+  --warn-soft:rgba(217,119,6,.1);
+  --ok:#12a594;
+  --ok-soft:rgba(18,165,148,.1);
+
+  /* 消息气泡 */
+  --bubble:#eef3ff;
+
+  /* hover / 选中用的浅灰覆盖层 */
+  --hover:rgba(31,35,41,.055);
+  --hover-strong:rgba(31,35,41,.09);
+  --hover-weak:rgba(31,35,41,.025);
+
+  /* 组件专用令牌：深色主题要整体换掉，所以不要写死在别的文件里 */
+  --header-bg:rgba(255,255,255,.86);
+  --glass-bg:rgba(243,246,255,.40);
+  --glass-border:rgba(31,35,41,.07);
+  --glow-1:rgba(104,145,255,.82);
+  --glow-2:rgba(178,112,255,.78);
+  --glow-3:rgba(255,127,215,.74);
+  --glow-4:rgba(255,170,112,.74);
+  --glow-5:rgba(100,224,160,.74);
+  --glow-6:rgba(82,210,242,.78);
+  --rail-bg:rgba(255,255,255,.9);
+  --drop-bg:rgba(255,255,255,.86);
+  --lb-bg:rgba(255,255,255,.94);
+  --stage-bg:#fbfcfe;
+  --attach-bg:#fbfcfe;
+  --dot:rgba(31,35,41,.07);
+  --mask:rgba(31,35,41,.42);
+  --mask-soft:rgba(31,35,41,.34);
+
+  /* 代码块与行内代码 */
+  --code-bg:#f7f8fa;
+  --code-head:#f2f4f7;
+  --code-text:#2b3440;
+  --inline-code-bg:#f3f1ec;
+  --inline-code-text:#a15c07;
+  --inline-code-border:rgba(31,35,41,.07);
+  --code-head-border:rgba(31,35,41,.08);
+
+  /* Markdown 排版令牌（参考 Typora ds.css 的排版层次，浅色版） */
+  --md-strong:#11161d;
+  --md-secondary:#4b5563;
+  --md-tertiary:#8a919c;
+  --md-marker:#8a919c;
+  --md-link:#3b5bdb;
+  --md-link-hover:#2c47bf;
+  --md-link-underline:rgba(59,91,219,.35);
+  --md-h1:#2f4fd0;
+  --md-h2:#1d6fd0;
+  --md-h3:#0b7f8a;
+  --md-h4:#3f7d3a;
+  --md-h5:#9a6a00;
+  --md-h6:#7c4dbd;
+  --md-table-head:#f3f4f6;
+  --md-surface-soft:rgba(31,35,41,.03);
+
+  /* 其他小零件 */
+  --tint:#f5f7ff;
+  --seg-bg:rgba(31,35,41,.06);
+  --seg-active:#ffffff;
+  --rail-item:rgba(31,35,41,.14);
+  --grip:#c9ced7;
+  --scroll-thumb:rgba(31,35,41,.16);
+  --scroll-thumb-hover:rgba(31,35,41,.3);
+  --accent-hover:#4360e8;
+  --selection:rgba(77,107,254,.18);
+
+  /* 提示条（重试 / 错误 / 普通提醒） */
+  --danger-text:#c62d33;
+  --danger-text-2:#b3312f;
+  --warn-text:#8a5a00;
+  --banner-warn-bg:#fff8ec;
+  --banner-warn-text:#8a5a00;
+  --banner-warn-border:rgba(217,119,6,.28);
+  --banner-error-bg:#fdeeee;
+  --banner-error-text:#b3312f;
+  --banner-error-border:rgba(229,72,77,.26);
+  --banner-info-bg:#f2f5ff;
+  --banner-info-text:#3b5bdb;
+  --banner-info-border:rgba(77,107,254,.26);
+  --banner-btn-bg:rgba(255,255,255,.6);
+  --banner-btn-bg-hover:rgba(255,255,255,.95);
+  --toast-bg:#ffffff;
+
+  --radius:16px;
+  --shadow-sm:0 2px 10px rgba(31,35,41,.05);
+  --shadow-md:0 8px 24px rgba(31,35,41,.10);
+  --shadow-lg:0 18px 48px rgba(31,35,41,.16);
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Cascadia Code","Roboto Mono","Noto Sans Mono",monospace;
+}
+
+/* 深色主题：和 Typora ds.css 同风格——#1b1c1f 画布、亮蓝强调、彩色标题 */
+:root[data-theme="dark"]{
+  color-scheme: dark;
+
+  --bg:#1b1c1f;
+  --bg-2:#17181b;
+  --sidebar:#17181b;
+  --panel:#202226;
+  --panel-2:#232428;
+  --conv-bg:#1d1e22;
+  --conv-hover-bg:#282a30;
+  --conv-active-border:rgba(123,147,255,.42);
+
+  --border:rgba(255,255,255,.09);
+  --border-strong:rgba(255,255,255,.15);
+  --text:#e6e6e6;
+  --text-2:#a8abb2;
+  --muted:#8d929b;
+
+  --accent:#4d6bfe;
+  --accent-2:#7f94ff;
+  --accent-3:#a78bfa;
+  --accent-soft:rgba(77,107,254,.14);
+
+  --danger:#ff6b6b;
+  --danger-soft:rgba(255,107,107,.14);
+  --warn:#e0a54a;
+  --warn-soft:rgba(224,165,74,.14);
+  --ok:#3ddc97;
+  --ok-soft:rgba(61,220,151,.14);
+
+  --bubble:#252a34;
+  --hover:rgba(255,255,255,.06);
+  --hover-strong:rgba(255,255,255,.1);
+  --hover-weak:rgba(255,255,255,.03);
+
+  --header-bg:rgba(27,28,31,.86);
+  --glass-bg:rgba(38,42,54,.34);
+  --glass-border:rgba(255,255,255,.09);
+  --glow-1:rgba(130,168,255,.88);
+  --glow-2:rgba(200,145,255,.84);
+  --glow-3:rgba(255,150,230,.80);
+  --glow-4:rgba(255,190,135,.78);
+  --glow-5:rgba(130,242,185,.78);
+  --glow-6:rgba(100,225,248,.84);
+  --rail-bg:rgba(32,34,38,.92);
+  --drop-bg:rgba(27,28,31,.86);
+  --lb-bg:rgba(27,28,31,.95);
+  --stage-bg:#1b1c1f;
+  --attach-bg:#1f2126;
+  --dot:rgba(255,255,255,.07);
+  --mask:rgba(0,0,0,.62);
+  --mask-soft:rgba(0,0,0,.45);
+
+  --code-bg:#222327;
+  --code-head:#2a2b30;
+  --code-text:#abb2bf;
+  --inline-code-bg:rgba(255,255,255,.075);
+  --inline-code-text:#e6c07b;
+  --inline-code-border:rgba(255,255,255,.05);
+  --code-head-border:rgba(0,0,0,.22);
+
+  --md-strong:#ffffff;
+  --md-secondary:#a8abb2;
+  --md-tertiary:#8d929b;
+  --md-marker:#8d929b;
+  --md-link:#7f94ff;
+  --md-link-hover:#a9b7ff;
+  --md-link-underline:rgba(127,148,255,.42);
+  --md-h1:#9aabff;
+  --md-h2:#8bbcff;
+  --md-h3:#6fd0dc;
+  --md-h4:#b2d98e;
+  --md-h5:#f0cf8e;
+  --md-h6:#d98fe8;
+  --md-table-head:#232428;
+  --md-surface-soft:rgba(255,255,255,.025);
+
+  --tint:#1e2331;
+  --seg-bg:rgba(255,255,255,.07);
+  --seg-active:rgba(255,255,255,.14);
+  --rail-item:rgba(255,255,255,.18);
+  --grip:#4a4f59;
+  --scroll-thumb:rgba(255,255,255,.18);
+  --scroll-thumb-hover:rgba(255,255,255,.32);
+  --accent-hover:#4763f0;
+  --selection:rgba(77,107,254,.35);
+
+  --danger-text:#ff9c9c;
+  --danger-text-2:#ffb4b4;
+  --warn-text:#e8b567;
+  --banner-warn-bg:#2a2214;
+  --banner-warn-text:#e8b567;
+  --banner-warn-border:rgba(224,165,74,.32);
+  --banner-error-bg:#2c1a1a;
+  --banner-error-text:#ff9c9c;
+  --banner-error-border:rgba(255,107,107,.32);
+  --banner-info-bg:#1b2133;
+  --banner-info-text:#a9bbff;
+  --banner-info-border:rgba(123,147,255,.32);
+  --banner-btn-bg:rgba(255,255,255,.1);
+  --banner-btn-bg-hover:rgba(255,255,255,.16);
+  --toast-bg:#26282c;
+
+  --shadow-sm:0 2px 10px rgba(0,0,0,.26);
+  --shadow-md:0 8px 24px rgba(0,0,0,.38);
+  --shadow-lg:0 18px 48px rgba(0,0,0,.52);
+}
+
+/* 渐变纹样保持固定，只动画滤镜色相和透明度，不在主线程逐帧重算 --glow-angle。 */
+@keyframes glowHue{from{filter:hue-rotate(0deg)}to{filter:hue-rotate(360deg)}}
+@keyframes glowBreathe{0%,100%{opacity:.56}50%{opacity:.92}}
+@keyframes glowAura{0%,100%{opacity:calc(var(--aura-peak,.5) * .68)}50%{opacity:var(--aura-peak,.5)}}
+
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font-family:var(--font);
+  font-size:14px;
+  -webkit-font-smoothing:antialiased;
+  overflow:hidden;
+}
+button,input,textarea,select{font:inherit}
+button{cursor:pointer}
+::selection{background:var(--selection);color:var(--text)}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--scroll-thumb);border-radius:9px;border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:var(--scroll-thumb-hover);background-clip:content-box}
+.hidden{display:none!important}
+.muted{color:var(--muted)}
+
+#app{display:flex;height:100vh;height:100dvh}

@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#ffffff">
+<script>
+  // 尽早套用上次选的主题，避免页面先闪一下白色再变深色；
+  // 真正的主题状态在 js/theme.js 里（数据存在 IndexedDB）
+  try {
+    if (localStorage.getItem('ds-theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+  } catch (err) {}
+</script>
+<!--
+  index.html ｜ 结构层：只写“页面上有什么”，不写样式和逻辑
+  样式在 css/，逻辑在 js/，每个文件负责什么见 README.md
+-->
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/responsive.css">
+</head>
+<body>
+<div id="app">
+  <script>
+    // 在侧栏 DOM 解析前恢复上次的收起状态，避免等 IndexedDB 初始化完才收起而闪一下；
+    // 运行时的点击切换和状态读取仍在 js/workspace.js（使用同一个存储键）。
+    try {
+      if (localStorage.getItem('ds-sidebar-collapsed') === '1') document.getElementById('app').classList.add('sidebar-collapsed');
+    } catch (err) {}
+  </script>
+  <button id="sidebarToggle" class="sidebar-toggle" type="button" title="收起侧边栏" aria-label="收起侧边栏" aria-expanded="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M9 4v16"></path></svg>
+  </button>
+  <aside id="sidebar">
+    <div class="sidebar-head">
+      <div class="sidebar-head-label">工作区</div>
+      <div id="layoutSwitcher" class="layout-switcher" role="group" aria-label="窗口布局">
+        <button type="button" class="layout-btn is-active" data-layout="1" title="单窗口" aria-label="单窗口" aria-pressed="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"></rect></svg>
+        </button>
+        <button type="button" class="layout-btn" data-layout="2" title="双窗口（左右各一个）" aria-label="双窗口" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M12 4v16"></path></svg>
+        </button>
+        <button type="button" class="layout-btn" data-layout="3" title="三窗口（左中右）" aria-label="三窗口" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M9 4v16M15 4v16"></path></svg>
+        </button>
+        <button type="button" class="layout-btn" data-layout="4" title="四窗口（四象限）" aria-label="四窗口" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"></rect><path d="M12 4v16M3 12h18"></path></svg>
+        </button>
+      </div>
+    </div>
+
+    <button id="newChatBtn" class="new-chat" type="button" title="新建一个空白对话"><span>＋</span> 新建对话</button>
+
+    <div class="search-wrap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+      <input id="searchInput" type="text" placeholder="搜索对话" autocomplete="off">
+    </div>
+
+    <div id="conversationList"></div>
+
+    <div class="sidebar-foot">
+      <button id="themeToggleBtn" class="side-btn" type="button" title="切换到深色模式" aria-pressed="false">
+        <span class="theme-icon"></span>
+        <span class="theme-label">深色模式</span>
+      </button>
+      <button id="apiSettingsBtn" class="side-btn" type="button" title="配置 API Key、Base URL 与模型">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"></path><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.94 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.94a1.7 1.7 0 0 0-.34-1.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 8.94 4.6 1.7 1.7 0 0 0 9.97 3.04V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.14.62.66 1.08 1.3 1.09H21a2 2 0 1 1 0 4h-.09A1.7 1.7 0 0 0 19.4 15Z"></path></svg>
+        API 设置
+        <span id="apiDot" class="dot"></span>
+      </button>
+      <button id="dataSettingsBtn" class="side-btn" type="button" title="导出、导入或清空本地数据">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5" rx="7" ry="3"></ellipse><path d="M5 5v6c0 1.66 3.13 3 7 3s7-1.34 7-3V5"></path><path d="M5 11v6c0 1.66 3.13 3 7 3s7-1.34 7-3v-6"></path></svg>
+        数据管理
+      </button>
+      <div class="side-note">数据保存在本机 IndexedDB</div>
+    </div>
+  </aside>
+
+  <div id="sidebarOverlay"></div>
+
+  <main id="main">
+    <div id="retryBanner" class="hidden"></div>
+    <div id="workspace" data-layout="1" aria-label="对话窗口">
+      <section class="pane" data-pane="0"></section>
+      <section class="pane" data-pane="1"></section>
+      <section class="pane" data-pane="2"></section>
+      <section class="pane" data-pane="3"></section>
+    </div>
+  </main>
+</div>
+
+<template id="paneTemplate">
+  <div class="pane-inner">
+    <header class="pane-head">
+      <div class="title-area">
+        <button class="pane-title chat-title" type="button" title="点击修改对话标题">新对话</button>
+      </div>
+      <div class="pane-actions header-actions">
+        <button class="pane-pin icon-btn" type="button" title="置顶当前对话">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 17v5"></path><path d="M9.5 3h5l-.7 5.4 2.7 2.7V13H7.5v-1.9l2.7-2.7L9.5 3Z"></path></svg>
+        </button>
+        <button class="pane-settings icon-btn" type="button" title="设置当前这个对话的专属参数" aria-label="对话参数">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"></path><circle cx="16" cy="7" r="2"></circle><circle cx="8" cy="17" r="2"></circle></svg>
+        </button>
+        <button class="pane-delete icon-btn danger" type="button" title="删除当前对话">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16"></path><path d="M9 7V5h6v2"></path><path d="M6.5 7 7.4 20h9.2l.9-13"></path><path d="M10 11v5M14 11v5"></path></svg>
+        </button>
+        <button class="pane-clear icon-btn" type="button" title="从窗口中移除（不删除对话）" aria-label="从窗口中移除">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+        </button>
+      </div>
+    </header>
+    <div class="pane-viewport">
+      <div class="pane-messages"></div>
+    </div>
+    <div class="pane-rail history-rail hidden" aria-label="对话历史导航">
+      <div class="pane-rail-items"></div>
+    </div>
+    <div class="pane-composer-wrap">
+      <div class="composer">
+        <span class="composer-aura" aria-hidden="true"><i class="composer-aura-far"></i><i class="composer-aura-wide"></i><i class="composer-aura-mid"></i><i class="composer-aura-near"></i><i class="composer-aura-inner"></i></span>
+        <div class="pane-attachbar attachment-bar hidden"></div>
+        <textarea class="pane-input" rows="1" placeholder="给 DeepSeek 发消息…"></textarea>
+        <div class="composer-bar">
+          <div class="composer-tail">
+            <div class="pane-status composer-status hidden"></div>
+            <div class="composer-actions">
+              <button class="pane-web web-toggle" type="button" title="开启联网搜索">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3a15 15 0 0 1 0 18"></path><path d="M12 3a15 15 0 0 0 0 18"></path></svg>
+                <span>联网</span>
+              </button>
+              <button class="pane-attach icon-btn attach-btn" type="button" title="添加附件：点击选择文件，或直接把文件拖进窗口">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.5 12.5 21a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7-7"></path></svg>
+              </button>
+              <button class="pane-stop stop-btn hidden" type="button" title="停止生成">停止</button>
+              <button class="pane-send send-btn" type="button" title="发送消息">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5"></path><path d="m6 11 6-6 6 6"></path></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="pane-empty-hint">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.4 9.4 0 0 1-2.8-.4L4 21l1.4-4.2A8.2 8.2 0 0 1 3.6 11.5a8.4 8.4 0 0 1 9-8.4 8.4 8.4 0 0 1 8.4 8.4Z"></path><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"></path></svg>
+    <p>把左侧的对话拖到这里</p>
+  </div>
+</template>
+
+<input id="fileInput" type="file" multiple hidden>
+
+<div id="dropOverlay" class="drop-overlay hidden">
+  <div class="drop-box">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 16V4"></path><path d="m7 9 5-5 5 5"></path><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"></path></svg>
+    <h3>松开鼠标即可添加附件</h3>
+    <p>支持 txt / md / json / 代码 / csv / 日志等文本类文件<br>单文件 256KB，最多 5 个</p>
+  </div>
+</div>
+
+<!-- API 设置 -->
+<div id="apiModal" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div>
+        <h3>API 设置</h3>
+        <p>DeepSeek 兼容接口 · 配置只保存在本机浏览器</p>
+      </div>
+      <button class="modal-close" type="button" data-close="apiModal" title="关闭">✕</button>
+    </div>
+
+    <div class="field">
+      <label for="apiKeyInput">API Key</label>
+      <div class="input-with-btn">
+        <input id="apiKeyInput" type="password" placeholder="sk-..." autocomplete="off" spellcheck="false">
+        <button id="toggleKeyBtn" class="input-btn" type="button">显示</button>
+      </div>
+      <div class="field-hint">密钥会写入本机 IndexedDB，不会上传到除 API 接口以外的任何地方。请勿在公用电脑使用。</div>
+    </div>
+
+    <div class="field">
+      <label for="baseUrlInput">Base URL</label>
+      <input id="baseUrlInput" class="text-input" type="text" placeholder="https://api.deepseek.com" spellcheck="false">
+      <div class="field-hint">默认 https://api.deepseek.com；也可以填公司网关地址，或完整的 /chat/completions 地址。<br>联网搜索会自动在此地址后拼接 <code style="color:var(--accent-2)">/v1/tools/search</code>。</div>
+    </div>
+
+    <div class="field">
+      <label for="modelInput">模型 ID</label>
+      <input id="modelInput" class="text-input" type="text" list="modelPresets" placeholder="deepseek-flash" spellcheck="false">
+      <datalist id="modelPresets">
+        <option value="deepseek-flash"></option>
+        <option value="deepseek-chat"></option>
+        <option value="deepseek-reasoner"></option>
+      </datalist>
+      <div class="field-hint">默认调用 deepseek-flash。如果接口提示模型不存在，可改用 deepseek-chat 或 deepseek-reasoner，或以网关文档为准。</div>
+    </div>
+
+    <div class="field">
+      <label for="retryDelayInput">自动重试间隔（秒）</label>
+      <input id="retryDelayInput" class="text-input" type="number" min="0.1" max="60" step="0.1">
+      <div class="field-hint">默认 0.2 秒。只重新发送请求，不刷新网页。</div>
+    </div>
+
+    <label class="check-row" for="autoRetryInput">
+      <input id="autoRetryInput" type="checkbox">
+      <span>发送失败时自动原地重试（不刷新页面；适合公司路由器会拦截请求的网络环境）</span>
+    </label>
+    <label class="check-row" for="sendReasoningInput">
+      <input id="sendReasoningInput" type="checkbox">
+      <span>发送思考强度参数 reasoning_effort（若网关不支持，可关闭以避免报错）</span>
+    </label>
+
+    <div class="modal-actions">
+      <button class="ghost-btn" type="button" data-close="apiModal">取消</button>
+      <button id="saveApiBtn" class="primary-btn" type="button">保存设置</button>
+    </div>
+  </div>
+</div>
+
+<!-- 对话参数 -->
+<div id="convModal" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div>
+        <h3>对话参数</h3>
+        <p>仅作用于当前这一个对话：<span id="convModalScope" style="color:var(--accent-2)">—</span></p>
+      </div>
+      <button class="modal-close" type="button" data-close="convModal" title="关闭">✕</button>
+    </div>
+
+    <div class="field">
+      <label for="convSystem">系统提示词</label>
+      <textarea id="convSystem" rows="4" placeholder="例如：你是一位严谨、简洁的中文技术顾问。"></textarea>
+      <div class="field-hint">每一轮请求都会作为 system 消息放在最前面。</div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="convTemp">温度 temperature</label>
+        <input id="convTemp" class="text-input" type="number" min="0" max="2" step="0.1">
+      </div>
+      <div class="field">
+        <label for="convTopP">Top P</label>
+        <input id="convTopP" class="text-input" type="number" min="0" max="1" step="0.05">
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label for="convMaxTokens">最大输出 tokens</label>
+        <input id="convMaxTokens" class="text-input" type="number" min="1" max="131072" step="1">
+        <div id="tokenPresets" class="token-presets">
+          <button type="button" data-token="4096">4K</button>
+          <button type="button" data-token="8192">8K</button>
+          <button type="button" data-token="16384">16K</button>
+          <button type="button" data-token="32768">32K</button>
+          <button type="button" data-token="65536">64K</button>
+          <button type="button" data-token="131072">128K</button>
+        </div>
+        <div class="field-hint">单位是 token，范围 <b>1 – 131072</b>。约 1 个汉字 ≈ 0.6–1 token，仅供参考；若接口报“超出模型上限”，请调小。</div>
+      </div>
+      <div class="field">
+        <label for="convHistory">上下文轮数</label>
+        <input id="convHistory" class="text-input" type="number" min="0" max="200" step="1">
+        <div class="field-hint">1 轮 = 一问一答，范围 <b>0 – 200</b>；0 表示只发送当前问题。设得过大可能超出模型上下文而报错。</div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>思考强度</label>
+      <div id="effortGroup" class="effort-group">
+        <button type="button" data-effort="off">关闭</button>
+        <button type="button" data-effort="low">低</button>
+        <button type="button" data-effort="medium">中</button>
+        <button type="button" data-effort="high">高</button>
+      </div>
+      <div class="field-hint">会作为 reasoning_effort 参数发送；接口支持时生效。可在 API 设置中关闭该参数。</div>
+    </div>
+
+    <div class="modal-actions">
+      <button id="resetConvBtn" class="ghost-btn" type="button">恢复默认</button>
+      <div class="spacer"></div>
+      <button class="ghost-btn" type="button" data-close="convModal">取消</button>
+      <button id="saveConvBtn" class="primary-btn" type="button">保存参数</button>
+    </div>
+  </div>
+</div>
+
+<!-- 重命名对话 -->
+<div id="renameModal" class="modal hidden">
+  <div class="modal-card" style="width:min(436px,100%)">
+    <div class="modal-head">
+      <div>
+        <h3>重命名对话</h3>
+        <p>修改后立即生效，仅影响这个对话</p>
+      </div>
+      <button class="modal-close" type="button" data-close="renameModal" title="关闭">✕</button>
+    </div>
+    <div class="field" style="margin-bottom:0">
+      <label for="renameInput">对话标题</label>
+      <input id="renameInput" class="text-input" type="text" maxlength="80" placeholder="输入新的标题">
+      <div class="field-hint">最多 80 个字符，Enter 保存，Esc 取消。</div>
+    </div>
+    <div class="modal-actions">
+      <div class="spacer"></div>
+      <button class="ghost-btn" type="button" data-close="renameModal">取消</button>
+      <button id="renameSaveBtn" class="primary-btn" type="button">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 数据管理 -->
+<div id="dataModal" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div>
+        <h3>数据管理</h3>
+        <p>对话、参数和 API Key 都保存在本机浏览器 IndexedDB 中</p>
+      </div>
+      <button class="modal-close" type="button" data-close="dataModal" title="关闭">✕</button>
+    </div>
+
+    <div id="dataStat" class="data-grid"></div>
+
+    <div class="data-actions">
+      <button id="exportDataBtn" class="primary-btn" type="button">导出 JSON 备份</button>
+      <label class="ghost-btn" style="display:inline-flex;align-items:center;cursor:pointer">
+        导入 JSON
+        <input id="importFile" type="file" accept=".json,application/json" hidden>
+      </label>
+    </div>
+    <div class="field-hint" style="margin-top:10px">导出的备份包含 API Key，请妥善保管；导入会覆盖当前全部数据。</div>
+
+    <div class="modal-actions">
+      <button id="clearDataBtn" class="danger-btn" type="button">清空全部数据</button>
+      <div class="spacer"></div>
+      <button class="ghost-btn" type="button" data-close="dataModal">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 图表放大预览遮罩：默认隐藏，js/diagram.js 控制显示与缩放 -->
+<div id="diagramLightbox" class="diagram-lightbox hidden" role="dialog" aria-modal="true" aria-label="图表放大预览">
+  <div class="diagram-lb-bar">
+    <span class="diagram-lb-title">图表预览</span>
+    <span class="diagram-lb-tip" id="diagramLbHint">滚轮缩放 · 拖动平移 · Esc 关闭</span>
+    <div class="diagram-lb-actions">
+      <button type="button" class="diagram-lb-btn" data-lb="out" title="缩小">−</button>
+      <span class="diagram-lb-zoom" id="diagramLbZoom">100%</span>
+      <button type="button" class="diagram-lb-btn" data-lb="in" title="放大">+</button>
+      <button type="button" class="diagram-lb-btn" data-lb="fit" title="适应窗口">适应</button>
+      <button type="button" class="diagram-lb-btn" data-lb="png" title="下载 PNG 图片">下载 PNG</button>
+      <button type="button" class="diagram-lb-btn" data-lb="close" title="关闭预览">关闭</button>
+    </div>
+  </div>
+  <div class="diagram-lb-stage" id="diagramLbStage">
+    <div class="diagram-lb-canvas" id="diagramLbCanvas"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="js/config.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/store.js"></script>
+<script src="js/attachments.js"></script>
+<script src="js/highlight.js"></script>
+<script src="vendor/mermaid.min.js"></script>
+<script src="js/markdown.js"></script>
+<script src="js/diagram.js"></script>
+<script src="js/theme.js"></script>
+<script src="js/api.js"></script>
+<script src="js/search.js"></script>
+<script src="js/workspace.js"></script>
+<script src="js/render.js"></script>
+<script src="js/chat.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

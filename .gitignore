@@ -1,0 +1,25 @@
+# 本地密钥与配置
+.env
+.env.*
+!.env.example
+*.local
+
+# 聊天应用的导出备份（可能包含 API Key）
+deepseek-chat-backup-*.json
+
+# 依赖与构建产物
+node_modules/
+dist/
+
+# 日志与临时文件
+*.log
+*.tmp
+*.temp
+*.swp
+
+# 操作系统和编辑器缓存
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
