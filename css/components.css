@@ -486,7 +486,13 @@
 }
 .modal textarea{resize:vertical;min-height:88px;line-height:1.62}
 .input-with-btn{display:flex;gap:8px}
-.input-with-btn input{flex:1}
+.input-with-btn input,.input-with-btn select{flex:1;min-width:0}
+#apiModal select{cursor:pointer}
+#apiModal select:not(.hidden) + #modelInput{margin-top:8px}
+#apiModal .field-hint:empty{display:none}
+#apiAdvanced summary{font-size:12px;color:var(--text-2);cursor:pointer}
+#apiAdvanced[open] summary{margin-bottom:10px}
+#removeApiBtn{color:var(--danger)}
 .input-btn{
   padding:0 13px;border:1px solid var(--border-strong);border-radius:11px;
   background:var(--panel);color:var(--text-2);font-size:11px;white-space:nowrap;transition:.15s;

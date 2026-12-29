@@ -18,8 +18,13 @@ function renderAll(options) {
   updateComposerState();
   updateBanner();
   renderWebToggle();
-  const dot = $('#apiDot');
-  if (dot) dot.classList.toggle('on', !!state.apiKey);
+  const api = activeApi();
+  $('#apiDot').classList.toggle('on', !!api.apiKey);
+  $('#apiCurrent').textContent = api.name;
+  $('#apiSettingsBtn').title = api.name + ' / ' + api.model + (api.apiKey ? '' : '（未填密钥）');
+  $$('.pane-input').forEach(function (input) {
+    input.placeholder = '给 ' + api.model + ' 发消息…';
+  });
 }
 
 /* ---------- 多窗口 ---------- */
@@ -433,6 +438,7 @@ function ensureMessageRendered(index, conv, msgId) {
 }
 
 function welcomeHTML() {
+  const api = activeApi();
   const quick = [
     { title: '写一段自我介绍', desc: '适用于技术岗位的简洁版本', prompt: '帮我写一段简洁有力的自我介绍，适用于技术岗位。' },
     { title: '解释一个概念', desc: '用通俗语言解释 RAG', prompt: '请用通俗易懂的语言解释什么是 RAG，并举一个实际例子。' },
@@ -441,10 +447,10 @@ function welcomeHTML() {
   ];
   return '' +
     '<div class="welcome">' +
-      '<div class="welcome-mark">DS</div>' +
-      '<h2>我是 DeepSeek，很高兴见到你！</h2>' +
-      '<p>我可以帮你写代码、读文件、整理思路。当前模型 <b>' + escapeHtml(state.model) + '</b>；所有对话、参数和 API Key 只保存在这台设备的浏览器里。</p>' +
-      (!state.apiKey ? '<div class="welcome-setup"><button class="primary-btn" type="button" data-action="open-api">先配置 API Key</button></div>' : '') +
+      '<div class="welcome-mark">' + (api.id === 'deepseek' ? 'DS' : 'AI') + '</div>' +
+      '<h2>今天想聊点什么？</h2>' +
+      '<p>' + escapeHtml(api.name) + ' · <b>' + escapeHtml(api.model) + '</b></p>' +
+      (!api.apiKey ? '<div class="welcome-setup"><button class="primary-btn" type="button" data-action="open-api">先配置 API Key</button></div>' : '') +
       '<div class="suggestions">' +
         quick.map(function (q) {
           return '<button class="suggestion" type="button" data-prompt="' + escapeHtml(q.prompt) + '">' +
@@ -531,9 +537,9 @@ function createMessageElement(msg, conv) {
     }
   } else {
     el.innerHTML = '' +
-      '<div class="avatar">DS</div>' +
+      '<div class="avatar"></div>' +
       '<div class="msg-body">' +
-        '<div class="msg-name">DeepSeek <span class="model-tag"></span></div>' +
+        '<div class="msg-name"><span class="provider-name"></span> <span class="model-tag"></span></div>' +
         '<details class="reasoning hidden"><summary>思考过程</summary><div class="reasoning-body"></div></details>' +
         '<div class="msg-content"></div>' +
         '<div class="msg-status"></div>' +
@@ -548,8 +554,11 @@ function createMessageElement(msg, conv) {
 // 状态变化或重复绘制时不会重置正文里的代码块、图表和打字动画。
 const assistantHtmlCache = new WeakMap();
 function paintAssistant(el, msg, conv) {
+  const provider = msg.provider || (/^deepseek-/i.test(msg.model || '') ? 'DeepSeek' : 'AI');
+  el.querySelector('.avatar').textContent = provider === 'DeepSeek' ? 'DS' : 'AI';
+  el.querySelector('.provider-name').textContent = provider;
   const modelTag = el.querySelector('.model-tag');
-  if (modelTag) modelTag.textContent = msg.model || state.model;
+  if (modelTag) modelTag.textContent = msg.model || '';
 
   const reasoning = el.querySelector('.reasoning');
   const reasoningBody = el.querySelector('.reasoning-body');
@@ -1115,7 +1124,7 @@ function updateBanner() {
     return;
   }
 
-  if (!state.apiKey) {
+  if (!activeApi().apiKey) {
     setBanner('warn', '检测到未完成的请求，请先配置 API Key。', [
       { label: '去配置', action: 'settings' },
       { label: '放弃', action: 'abandon' }
@@ -1173,11 +1182,13 @@ function updateBanner() {
 }
 
 function renderWebToggle() {
-  const on = !!state.webSearchEnabled;
+  const api = activeApi();
+  const on = api.webSearchEnabled;
   const title = on
     ? '联网搜索已开启：AI 会自己决定搜什么、每个查询搜几个网页，最多 3 轮'
     : '开启联网搜索：让 AI 自己决定搜什么、搜几个网页';
   $$('.pane-web').forEach(function (btn) {
+    btn.classList.toggle('hidden', !supportsSearch(api));
     btn.classList.toggle('on', on);
     btn.title = title;
   });

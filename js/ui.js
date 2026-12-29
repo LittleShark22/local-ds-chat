@@ -147,42 +147,115 @@ function openModal(id) {
 function closeModal(id) {
   const el = $('#' + id);
   if (el) el.classList.add('hidden');
+  if (id === 'apiModal') {
+    apiDrafts = [];
+    editingApi = null;
+    $('#apiKeyInput').value = '';
+  }
 }
 
+// 切换服务只修改弹窗内的副本，取消时一起丢弃。
+let apiDrafts = [];
+let editingApi = null;
+
 function openApiModal() {
-  $('#apiKeyInput').value = state.apiKey || '';
-  $('#baseUrlInput').value = state.baseUrl || DEFAULT_STATE.baseUrl;
-  $('#modelInput').value = state.model || DEFAULT_STATE.model;
+  $('#toast').classList.remove('show');
+  apiDrafts = state.apiProfiles.map(function (p) { return Object.assign({}, p); });
+  showApiDraft(state.activeApiId);
   $('#retryDelayInput').value = state.retryDelaySec;
   $('#autoRetryInput').checked = !!state.autoRetry;
-  $('#sendReasoningInput').checked = !!state.sendReasoningEffort;
-  $('#apiKeyInput').type = 'password';
-  $('#toggleKeyBtn').textContent = '显示';
+  $('#apiAdvanced').open = false;
   openModal('apiModal');
-  setTimeout(function () { $('#apiKeyInput').focus(); }, 60);
+  $('#apiModal .modal-card').scrollTop = 0;
+  $('#apiProvider').focus();
+}
+
+function showApiDraft(id) {
+  editingApi = apiDrafts.find(function (p) { return p.id === id; });
+  const preset = API_PRESETS.find(function (p) { return p.id === id; });
+  const provider = $('#apiProvider');
+  provider.replaceChildren();
+  apiDrafts.forEach(function (p) {
+    provider.add(new Option(p.name + (p.apiKey ? '  ·  已填密钥' : ''), p.id));
+  });
+  provider.value = id;
+  $('#apiNameField').classList.toggle('hidden', !!preset);
+  $('#apiNameInput').value = editingApi.name;
+  const models = $('#modelPresets');
+  models.replaceChildren();
+  if (preset) preset.models.forEach(function (m) { models.add(new Option(m, m)); });
+  models.add(new Option('自定义模型 ID…', ''));
+  models.classList.toggle('hidden', !preset);
+  const isPreset = preset && preset.models.includes(editingApi.model);
+  models.value = isPreset ? editingApi.model : '';
+  $('#modelInput').classList.toggle('hidden', !!isPreset);
+  $('#modelInput').value = isPreset ? '' : editingApi.model;
+  $('#providerHint').textContent = (preset && preset.hint) || '';
+  $('#baseUrlInput').value = editingApi.baseUrl;
+  $('#resetUrlBtn').classList.toggle('hidden', !preset);
+  $('#apiUrlHint').textContent = supportsSearch(editingApi)
+    ? '支持完整的 /chat/completions 地址。开启联网需接口支持 /v1/tools/search。'
+    : '支持 OpenAI 兼容的 Base URL 或完整的 /chat/completions 地址。';
+  $('#apiKeyInput').type = 'password';
+  $('#apiKeyInput').value = editingApi.apiKey;
+  $('#toggleKeyBtn').textContent = '显示';
+  $('#sendReasoningInput').checked = editingApi.sendReasoningEffort;
+}
+
+function readApiDraft() {
+  const preset = API_PRESETS.find(function (p) { return p.id === editingApi.id; });
+  if (!preset) editingApi.name = $('#apiNameInput').value.trim() || '自定义接口';
+  editingApi.model = $('#modelPresets').value || $('#modelInput').value.trim();
+  editingApi.baseUrl = $('#baseUrlInput').value.trim() || (preset ? preset.baseUrl : '');
+  editingApi.apiKey = $('#apiKeyInput').value.trim();
+  editingApi.sendReasoningEffort = $('#sendReasoningInput').checked;
+}
+
+function checkApiOrigin() {
+  // 换域名时不把已保存的密钥自动带给另一个服务。
+  if (!editingApi.apiKey || $('#apiKeyInput').value !== editingApi.apiKey) return;
+  const preset = API_PRESETS.find(function (p) { return p.id === editingApi.id; });
+  const next = $('#baseUrlInput').value.trim() || (preset && preset.baseUrl);
+  try {
+    if (parseApiUrl(next).origin === parseApiUrl(editingApi.baseUrl).origin) return;
+  } catch (e) {}
+  $('#apiKeyInput').value = '';
+  toast('接口域名或协议已变更，请重新填写密钥');
 }
 
 function saveApiSettings() {
-  state.apiKey = $('#apiKeyInput').value.trim();
-  state.baseUrl = $('#baseUrlInput').value.trim() || DEFAULT_STATE.baseUrl;
-  state.model = $('#modelInput').value.trim() || DEFAULT_STATE.model;
+  if (isRequesting) { toast('请等待当前请求结束或停止生成后再保存'); return; }
+  readApiDraft();
+  for (const profile of apiDrafts) {
+    let field = '';
+    try { parseApiUrl(profile.baseUrl); } catch (e) { field = '#baseUrlInput'; }
+    if (!field && !profile.model) field = '#modelInput';
+    if (field) {
+      showApiDraft(profile.id);
+      $(field).focus();
+      toast(profile.name + (field === '#modelInput' ? '：请填写模型 ID' : '：请填写有效的接口地址'));
+      return;
+    }
+  }
+  const previous = activeApi();
+  const switched = previous.id !== editingApi.id || previous.baseUrl !== editingApi.baseUrl ||
+    previous.model !== editingApi.model;
+  state.apiProfiles = apiDrafts;
+  state.activeApiId = editingApi.id;
   state.retryDelaySec = Math.round(num($('#retryDelayInput').value, 0.2, 0.1, 60) * 10) / 10;
   state.autoRetry = $('#autoRetryInput').checked;
-  state.sendReasoningEffort = $('#sendReasoningInput').checked;
-  saveState();
+  if (state.pending && (switched || !editingApi.apiKey || !state.autoRetry)) {
+    clearReloadTimers();
+    state.pending.autoRetrying = false;
+    state.pending.autoPaused = true;
+  }
   flushState();
   closeModal('apiModal');
   renderAll();
-  toast('API 设置已保存');
+  toast('已保存 · ' + activeApi().name + ' / ' + activeApi().model);
 
-  if (state.pending && !isRequesting && !state.pending.autoPaused) {
-    clearReloadTimers();
-    state.pending.autoRetrying = true;
-    updateBanner();
-    updateComposerState();
-    setTimeout(function () {
-      if (state.pending && !isRequesting) performRequest({ auto: true });
-    }, 350);
+  if (state.pending && !state.pending.autoPaused && previous.apiKey !== activeApi().apiKey) {
+    scheduleAutoRetry();
   }
 }
 
@@ -273,7 +346,7 @@ function exportData() {
   a.click();
   document.body.removeChild(a);
   setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-  toast('备份已导出（包含 API Key）');
+  toast('备份已导出（包含全部 API Key）');
 }
 
 async function importDataFile(file) {
@@ -511,11 +584,13 @@ function bindEvents() {
       }
       const webBtn = e.target.closest('.pane-web');
       if (webBtn) {
-        state.webSearchEnabled = !state.webSearchEnabled;
+        const api = activeApi();
+        if (!supportsSearch(api)) return;
+        api.webSearchEnabled = !api.webSearchEnabled;
         saveState();
         renderWebToggle();
         renderHeader(getViewConv());
-        toast(state.webSearchEnabled ? '联网搜索已开启' : '联网搜索已关闭');
+        toast(api.webSearchEnabled ? '联网搜索已开启' : '联网搜索已关闭');
         return;
       }
       const sendBtn = e.target.closest('.pane-send');
@@ -623,7 +698,7 @@ function bindEvents() {
       const suggestion = e.target.closest('[data-prompt]');
       if (suggestion) {
         if (paneIdx >= 0) workspaceFocusPane(paneIdx);
-        if (!state.apiKey) { openApiModal(); return; }
+        if (!activeApi().apiKey) { openApiModal(); return; }
         sendMessage(suggestion.dataset.prompt);
         return;
       }
@@ -705,6 +780,33 @@ function bindEvents() {
     }
   });
 
+  $('#apiProvider').addEventListener('change', function () {
+    readApiDraft();
+    showApiDraft(this.value);
+  });
+  $('#modelPresets').addEventListener('change', function () {
+    $('#modelInput').classList.toggle('hidden', !!this.value);
+    if (!this.value) $('#modelInput').focus();
+  });
+  $('#addApiBtn').addEventListener('click', function () {
+    readApiDraft();
+    const custom = normalizeApiProfile({ id: uid('custom') });
+    apiDrafts.push(custom);
+    showApiDraft(custom.id);
+    $('#apiNameInput').select();
+  });
+  $('#removeApiBtn').addEventListener('click', function () {
+    if (!editingApi.id.startsWith('custom_')) return;
+    apiDrafts = apiDrafts.filter(function (p) { return p !== editingApi; });
+    const current = apiDrafts.find(function (p) { return p.id === state.activeApiId; });
+    showApiDraft((current || apiDrafts[0]).id);
+  });
+  $('#baseUrlInput').addEventListener('change', checkApiOrigin);
+  $('#resetUrlBtn').addEventListener('click', function () {
+    const preset = API_PRESETS.find(function (p) { return p.id === editingApi.id; });
+    $('#baseUrlInput').value = preset.baseUrl;
+    checkApiOrigin();
+  });
   $('#toggleKeyBtn').addEventListener('click', function () {
     const keyInput = $('#apiKeyInput');
     const show = keyInput.type === 'password';
@@ -783,7 +885,7 @@ function bindEvents() {
 
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
-      $$('.modal').forEach(function (m) { m.classList.add('hidden'); });
+      $$('.modal').forEach(function (m) { closeModal(m.id); });
       closeSidebar();
     }
   });

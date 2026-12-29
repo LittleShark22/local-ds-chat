@@ -68,6 +68,7 @@
       <button id="apiSettingsBtn" class="side-btn" type="button" title="配置 API Key、Base URL 与模型">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"></path><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.94 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.94a1.7 1.7 0 0 0-.34-1.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 8.94 4.6 1.7 1.7 0 0 0 9.97 3.04V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.14.62.66 1.08 1.3 1.09H21a2 2 0 1 1 0 4h-.09A1.7 1.7 0 0 0 19.4 15Z"></path></svg>
         API 设置
+        <span id="apiCurrent"></span>
         <span id="apiDot" class="dot"></span>
       </button>
       <button id="dataSettingsBtn" class="side-btn" type="button" title="导出、导入或清空本地数据">
@@ -122,7 +123,7 @@
       <div class="composer">
         <span class="composer-aura" aria-hidden="true"><i class="composer-aura-far"></i><i class="composer-aura-wide"></i><i class="composer-aura-mid"></i><i class="composer-aura-near"></i><i class="composer-aura-inner"></i></span>
         <div class="pane-attachbar attachment-bar hidden"></div>
-        <textarea class="pane-input" rows="1" placeholder="给 DeepSeek 发消息…"></textarea>
+        <textarea class="pane-input" rows="1" placeholder="输入消息…"></textarea>
         <div class="composer-bar">
           <div class="composer-tail">
             <div class="pane-status composer-status hidden"></div>
@@ -166,55 +167,66 @@
     <div class="modal-head">
       <div>
         <h3>API 设置</h3>
-        <p>DeepSeek 兼容接口 · 配置只保存在本机浏览器</p>
+        <p>可连续配置多个服务。保存后，所有窗口使用当前选中的服务和模型。</p>
       </div>
       <button class="modal-close" type="button" data-close="apiModal" title="关闭">✕</button>
     </div>
 
     <div class="field">
+      <label for="apiProvider">服务商</label>
+      <div class="input-with-btn">
+        <select id="apiProvider" class="text-input"></select>
+        <button id="addApiBtn" class="input-btn" type="button">＋ 自定义</button>
+      </div>
+    </div>
+    <div id="apiNameField" class="field hidden">
+      <label for="apiNameInput">接口名称</label>
+      <div class="input-with-btn">
+        <input id="apiNameInput" type="text" maxlength="40" placeholder="自定义接口">
+        <button id="removeApiBtn" class="input-btn" type="button">移除</button>
+      </div>
+    </div>
+    <div class="field">
+      <label for="modelPresets">模型</label>
+      <select id="modelPresets" class="text-input"></select>
+      <input id="modelInput" class="text-input" type="text" aria-label="自定义模型 ID" placeholder="填写模型 ID" spellcheck="false">
+      <div id="providerHint" class="field-hint"></div>
+    </div>
+    <div class="field">
+      <label for="baseUrlInput">接口地址（Base URL）</label>
+      <div class="input-with-btn">
+        <input id="baseUrlInput" type="text" placeholder="https://example.com/v1" spellcheck="false">
+        <button id="resetUrlBtn" class="input-btn" type="button">恢复默认</button>
+      </div>
+      <div id="apiUrlHint" class="field-hint"></div>
+    </div>
+    <div class="field">
       <label for="apiKeyInput">API Key</label>
       <div class="input-with-btn">
-        <input id="apiKeyInput" type="password" placeholder="sk-..." autocomplete="off" spellcheck="false">
+        <input id="apiKeyInput" type="password" placeholder="填写当前服务的密钥" autocomplete="off" spellcheck="false">
         <button id="toggleKeyBtn" class="input-btn" type="button">显示</button>
       </div>
-      <div class="field-hint">密钥会写入本机 IndexedDB，不会上传到除 API 接口以外的任何地方。请勿在公用电脑使用。</div>
+      <div class="field-hint">各服务的密钥单独保存在本机浏览器中。导出的 JSON 备份会包含全部密钥。</div>
     </div>
-
-    <div class="field">
-      <label for="baseUrlInput">Base URL</label>
-      <input id="baseUrlInput" class="text-input" type="text" placeholder="https://api.deepseek.com" spellcheck="false">
-      <div class="field-hint">默认 https://api.deepseek.com；也可以填公司网关地址，或完整的 /chat/completions 地址。<br>联网搜索会自动在此地址后拼接 <code style="color:var(--accent-2)">/v1/tools/search</code>。</div>
-    </div>
-
-    <div class="field">
-      <label for="modelInput">模型 ID</label>
-      <input id="modelInput" class="text-input" type="text" list="modelPresets" placeholder="deepseek-flash" spellcheck="false">
-      <datalist id="modelPresets">
-        <option value="deepseek-flash"></option>
-        <option value="deepseek-chat"></option>
-        <option value="deepseek-reasoner"></option>
-      </datalist>
-      <div class="field-hint">默认调用 deepseek-flash。如果接口提示模型不存在，可改用 deepseek-chat 或 deepseek-reasoner，或以网关文档为准。</div>
-    </div>
-
-    <div class="field">
-      <label for="retryDelayInput">自动重试间隔（秒）</label>
-      <input id="retryDelayInput" class="text-input" type="number" min="0.1" max="60" step="0.1">
-      <div class="field-hint">默认 0.2 秒。只重新发送请求，不刷新网页。</div>
-    </div>
-
-    <label class="check-row" for="autoRetryInput">
-      <input id="autoRetryInput" type="checkbox">
-      <span>发送失败时自动原地重试（不刷新页面；适合公司路由器会拦截请求的网络环境）</span>
-    </label>
-    <label class="check-row" for="sendReasoningInput">
-      <input id="sendReasoningInput" type="checkbox">
-      <span>发送思考强度参数 reasoning_effort（若网关不支持，可关闭以避免报错）</span>
-    </label>
+    <details id="apiAdvanced">
+      <summary>高级设置</summary>
+      <label class="check-row" for="sendReasoningInput">
+        <input id="sendReasoningInput" type="checkbox">
+        <span>向当前服务发送思考强度（reasoning_effort），仅适用于支持此参数的模型</span>
+      </label>
+      <label class="check-row" for="autoRetryInput">
+        <input id="autoRetryInput" type="checkbox">
+        <span>请求失败时自动重试（所有服务）</span>
+      </label>
+      <div class="field">
+        <label for="retryDelayInput">自动重试间隔（秒）</label>
+        <input id="retryDelayInput" class="text-input" type="number" min="0.1" max="60" step="0.1">
+      </div>
+    </details>
 
     <div class="modal-actions">
       <button class="ghost-btn" type="button" data-close="apiModal">取消</button>
-      <button id="saveApiBtn" class="primary-btn" type="button">保存设置</button>
+      <button id="saveApiBtn" class="primary-btn" type="button">保存并使用</button>
     </div>
   </div>
 </div>
@@ -331,7 +343,7 @@
         <input id="importFile" type="file" accept=".json,application/json" hidden>
       </label>
     </div>
-    <div class="field-hint" style="margin-top:10px">导出的备份包含 API Key，请妥善保管；导入会覆盖当前全部数据。</div>
+    <div class="field-hint" style="margin-top:10px">备份包含所有服务的明文 API Key，请妥善保管。导入会覆盖当前全部数据。</div>
 
     <div class="modal-actions">
       <button id="clearDataBtn" class="danger-btn" type="button">清空全部数据</button>

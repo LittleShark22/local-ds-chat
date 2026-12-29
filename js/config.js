@@ -2,7 +2,7 @@
  * config.js ｜ 配置层：常量、默认值、运行时状态
  * --------------------------------------------------------------------------
  * 1. 常量：参数选项、SVG 图标、附件与历史导航的数量上限、文本扩展名白名单
- * 2. 默认值：新用户默认配置（模型 / Base URL / 自动重试）、对话级默认参数
+ * 2. 默认值：服务商预设（模型 / Base URL）、对话级默认参数
  * 3. 运行时状态：state 及各种开关、计时器、缓存标记
  * 存储相关的常量（IndexedDB 名称、旧 localStorage 键）在 store.js
  * ========================================================================== */
@@ -45,21 +45,59 @@ const DEFAULT_CONV_SETTINGS = Object.freeze({
   reasoningEffort: 'medium'
 });
 
-const DEFAULT_STATE = Object.freeze({
-  version: 2,
-  apiKey: '',
-  baseUrl: 'https://api.deepseek.com',
-  model: 'deepseek-flash',
-  sendReasoningEffort: true,
-  autoRetry: true,
-  retryDelaySec: 0.2,
-  webSearchEnabled: false,
-  theme: 'light',
-  layout: 1,
-  conversations: [],
-  activeId: null,
-  pending: null
-});
+// 仅保存公开的 Chat Completions 预设。首个模型是该服务的默认值。
+const API_PRESETS = [
+  {
+    id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com',
+    models: ['deepseek-flash', 'deepseek-v4-pro']
+  },
+  {
+    id: 'qwen', name: '通义千问 · 阿里云百炼', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    models: ['qwen-plus', 'qwen-flash', 'qwen3.6-plus', 'qwen3.8-max', 'qwen4-max'],
+    hint: '默认使用北京地域，请填写同地域的百炼密钥。'
+  },
+  {
+    id: 'kimi', name: 'Kimi · 月之暗面', baseUrl: 'https://api.moonshot.cn/v1',
+    models: ['kimi-k3.2-flash', 'kimi-k3.1-pro', 'kimi-k3.1-pro-highspeed', 'kimi-k2.6', 'kimi-k2.5']
+  },
+  {
+    id: 'glm', name: '智谱 GLM', baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    models: ['glm-5.4', 'glm-5.3-flash', 'glm-5.1', 'glm-4.7-flash']
+  },
+  {
+    id: 'doubao', name: '豆包 · 火山方舟', baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+    models: ['doubao-seed-2-1-pro-260628', 'doubao-seed-2-0-pro-260215', 'doubao-seed-2-0-lite-260428', 'doubao-seed-2-0-mini-260428'],
+    hint: '请先在方舟开通模型，也可选择自定义模型并填写 ep- 开头的接入点 ID。'
+  },
+  {
+    id: 'minimax', name: 'MiniMax', baseUrl: 'https://api.minimax.cn/v1',
+    models: ['MiniMax-M4', 'MiniMax-M4-Highspeed', 'MiniMax-M3.1-Flash']
+  },
+  {
+    id: 'hunyuan', name: '腾讯混元 · TokenHub', baseUrl: 'https://tokenhub.tencentmaas.com/v1',
+    models: ['hy3', 'hy3-202608']
+  },
+  {
+    id: 'ernie', name: '文心 · 百度千帆', baseUrl: 'https://qianfan.baidubce.com/v2',
+    models: ['ernie-5.5-flash-preview', 'ernie-light-dt-1.0']
+  },
+  {
+    id: 'openai', name: 'OpenAI · GPT', baseUrl: 'https://api.openai.com/v1',
+    models: ['gpt-5.4-mini', 'gpt-5.5', 'gpt-5.4', 'gpt-4.1-mini', 'gpt-4.1']
+  },
+  {
+    id: 'gemini', name: 'Google · Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    models: ['gemini-helium', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']
+  },
+  {
+    id: 'grok', name: 'Grok', baseUrl: 'https://api.grok.com/v1',
+    models: ['grok-4.7', 'grok-4.20']
+  },
+  {
+    id: 'mistral', name: 'Mistral AI', baseUrl: 'https://api.mistral.ai/v1',
+    models: ['mistral-small-latest', 'mistral-large-latest']
+  }
+];
 
 let state = null;
 // 「新对话」草稿：还没发第一条消息的对话只是内存里的临时对象，

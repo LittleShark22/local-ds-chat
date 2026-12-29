@@ -23,7 +23,8 @@ async function performRequest(opts) {
     return;
   }
 
-  if (!state.apiKey) {
+  const api = activeApi();
+  if (!api.apiKey) {
     openApiModal();
     updateBanner();
     updateComposerState();
@@ -55,33 +56,22 @@ async function performRequest(opts) {
       content: '',
       reasoning: '',
       ts: Date.now(),
-      replyTo: pending.userMessageId,
-      model: state.model
+      replyTo: pending.userMessageId
     };
     conv.messages.push(placeholder);
   }
 
-  if (!auto) {
-    placeholder.content = '';
-    placeholder.reasoning = '';
-    placeholder.reasoningStartedAt = 0;
-    placeholder.reasoningEndedAt = 0;
-    placeholder.error = null;
-    placeholder.stopped = false;
-    placeholder.model = state.model;
-    placeholder.pending = true;
-  } else if (!quiet) {
-    placeholder.content = '';
-    placeholder.reasoning = '';
-    placeholder.reasoningStartedAt = 0;
-    placeholder.reasoningEndedAt = 0;
-    placeholder.error = null;
-    placeholder.stopped = false;
-    placeholder.model = state.model;
-    placeholder.pending = true;
-  }
-
   if (!quiet) {
+    placeholder.content = '';
+    placeholder.reasoning = '';
+    placeholder.reasoningStartedAt = 0;
+    placeholder.reasoningEndedAt = 0;
+    placeholder.error = null;
+    placeholder.stopped = false;
+    placeholder.model = api.model;
+    placeholder.provider = api.name;
+    placeholder.pending = true;
+
     const viewIndex = paneIndexOfConv(conv.id);
     if (viewIndex >= 0) {
       if (createdPlaceholder) {
@@ -109,7 +99,7 @@ async function performRequest(opts) {
     // 具体搜几个由模型在 count 里决定，客户端只负责执行与总预算。
     const userMsg = conv.messages.find(function (m) { return m.id === pending.userMessageId; });
     const searchQuery = userMsg ? String(userMsg.content || '').trim() : '';
-    if (state.webSearchEnabled && userMsg && searchQuery &&
+    if (api.webSearchEnabled && userMsg && searchQuery &&
         !userMsg.searchAttempted &&
         !(Array.isArray(userMsg.searchSources) && userMsg.searchSources.length)) {
       userMsg.searchAttempted = true;
@@ -314,7 +304,7 @@ function sendMessage(raw) {
     return;
   }
 
-  if (!state.apiKey) {
+  if (!activeApi().apiKey) {
     toast('请先配置 API Key');
     openApiModal();
     return;

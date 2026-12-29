@@ -105,7 +105,8 @@
 }
 .side-btn:hover{background:var(--hover);color:var(--text)}
 .side-btn svg{width:15px;height:15px;flex:0 0 auto}
-.side-btn .dot{margin-left:auto;width:6px;height:6px;border-radius:50%;background:var(--grip)}
+#apiCurrent{margin-left:auto;max-width:56%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:11px}
+.side-btn .dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--grip)}
 .side-btn .dot.on{background:var(--ok)}
 .side-btn .theme-icon{display:inline-flex;align-items:center;flex:0 0 auto}
 .side-note{font-size:10px;color:var(--muted);padding:6px 10px 0;opacity:.9}

@@ -44,7 +44,7 @@ async function init() {
   renderWebToggle();
 
   if (state.pending) {
-    if (!state.apiKey) {
+    if (!activeApi().apiKey) {
       updateBanner();
       updateComposerState();
       setTimeout(openApiModal, 300);
@@ -56,7 +56,7 @@ async function init() {
       updateBanner();
       updateComposerState();
       setTimeout(function () {
-        if (state.pending && !isRequesting) performRequest({ auto: true });
+        if (state.pending && !state.pending.autoPaused && !isRequesting) performRequest({ auto: true });
       }, 200);
     }
   } else {

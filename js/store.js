@@ -210,6 +210,7 @@ function normalizeConversation(raw) {
           replyTo: m.replyTo ? String(m.replyTo) : undefined,
           error: m.error ? String(m.error) : undefined,
           stopped: !!m.stopped,
+          provider: m.provider ? String(m.provider).slice(0, 60) : undefined,
           model: m.model ? String(m.model) : undefined
         };
         if (m.reasoningStartedAt) msg.reasoningStartedAt = Number(m.reasoningStartedAt) || 0;
@@ -225,17 +226,65 @@ function normalizeConversation(raw) {
   return conv;
 }
 
+function activeApi() {
+  return state.apiProfiles.find(function (p) { return p.id === state.activeApiId; });
+}
+
+function supportsSearch(profile) {
+  return profile.id === 'deepseek' || profile.id.startsWith('custom_');
+}
+
+function normalizeApiProfile(raw, preset) {
+  const custom = !preset;
+  const id = custom ? raw.id : preset.id;
+  const profile = {
+    id: id,
+    name: custom ? String(raw.name || '自定义接口').trim().slice(0, 40) : preset.name,
+    baseUrl: (typeof raw.baseUrl === 'string' && raw.baseUrl.trim()) || (custom ? '' : preset.baseUrl),
+    model: (typeof raw.model === 'string' && raw.model.trim()) || (custom ? '' : preset.models[0]),
+    apiKey: typeof raw.apiKey === 'string' ? raw.apiKey.trim() : '',
+    sendReasoningEffort: typeof raw.sendReasoningEffort === 'boolean' ? raw.sendReasoningEffort : id === 'deepseek'
+  };
+  profile.webSearchEnabled = supportsSearch(profile) && !!raw.webSearchEnabled;
+  return profile;
+}
+
+function normalizeApis(raw) {
+  // 旧版只有一组顶层字段。独立保留原网关，避免把它的密钥带到官方地址。
+  let saved = raw.apiProfiles;
+  let activeId = raw.activeApiId;
+  if (!Array.isArray(saved)) {
+    const base = String(raw.baseUrl || '').trim();
+    const gateway = base && !/^(?:https:\/\/)?api\.deepseek\.com(?:\/|$)/i.test(base);
+    activeId = gateway ? 'custom_legacy' : 'deepseek';
+    saved = [Object.assign({}, raw, {
+      id: activeId, name: '原有网关', model: raw.model || API_PRESETS[0].models[0],
+      sendReasoningEffort: raw.sendReasoningEffort !== false
+    })];
+  }
+  const profiles = API_PRESETS.map(function (preset) {
+    const match = saved.find(function (p) { return p && p.id === preset.id; });
+    return normalizeApiProfile(match || {}, preset);
+  });
+  saved.forEach(function (p) {
+    if (!p || typeof p.id !== 'string' || !p.id.startsWith('custom_')) return;
+    if (profiles.some(function (item) { return item.id === p.id; })) return;
+    const profile = normalizeApiProfile(p);
+    if (profile.baseUrl && profile.model) profiles.push(profile);
+  });
+  if (!profiles.some(function (p) { return p.id === activeId; })) activeId = profiles[0].id;
+  return { apiProfiles: profiles, activeApiId: activeId };
+}
+
 function normalizeState(raw, keepPending) {
   const r = raw && typeof raw === 'object' ? raw : {};
+  const apis = normalizeApis(r);
   const s = {
-    version: 2,
-    apiKey: typeof r.apiKey === 'string' ? r.apiKey : '',
-    baseUrl: typeof r.baseUrl === 'string' && r.baseUrl.trim() ? r.baseUrl.trim() : DEFAULT_STATE.baseUrl,
-    model: typeof r.model === 'string' && r.model.trim() ? r.model.trim() : DEFAULT_STATE.model,
-    sendReasoningEffort: r.sendReasoningEffort !== false,
+    version: 3,
+    apiProfiles: apis.apiProfiles,
+    activeApiId: apis.activeApiId,
     autoRetry: r.autoRetry !== false,
     retryDelaySec: Math.round(num(r.retryDelaySec, 0.2, 0.1, 60) * 10) / 10,
-    webSearchEnabled: !!r.webSearchEnabled,
     theme: r.theme === 'dark' ? 'dark' : 'light',
     layout: Math.max(1, Math.min(4, Math.round(Number(r.layout) || 1))),
     conversations: Array.isArray(r.conversations) ? r.conversations.map(normalizeConversation) : [],

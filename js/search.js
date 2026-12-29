@@ -46,7 +46,7 @@ function searchClampCount(value, budget) {
 /* ---------- 第一段：规划 ---------- */
 
 function searchPlannerSystem() {
-  return '你是 DeepSeek 的联网搜索调度器。你的唯一任务是：判断回答用户问题还需要哪些网页资料，并决定搜什么、每个查询要几个网页。\n\n' +
+  return '你是联网搜索调度器。你的唯一任务是：判断回答用户问题还需要哪些网页资料，并决定搜什么、每个查询要几个网页。\n\n' +
     '规则：\n' +
     '1. 先看“已收集资料”。如果已经足够回答，输出 done=true，不要再搜。\n' +
     '2. 只有不确定的事实、时效性强的信息、需要对比或交叉验证的内容才值得搜索。\n' +
@@ -133,7 +133,7 @@ function searchNormalizePlan(data, budget) {
 
 async function searchPlanRound(question, sources, budget, round, signal) {
   const payload = {
-    model: state.model || 'deepseek-flash',
+    model: activeApi().model,
     messages: [
       { role: 'system', content: searchPlannerSystem() },
       { role: 'user', content: searchPlannerUser(question, sources, budget, round) }

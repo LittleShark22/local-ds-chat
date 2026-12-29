@@ -1,5 +1,5 @@
 /* ==========================================================================
- * api.js ｜ 接口层：只负责“和 DeepSeek 说话”，不碰 DOM
+ * api.js ｜ 接口层：Chat Completions 兼容服务，不碰 DOM
  * --------------------------------------------------------------------------
  * 1. 端点解析：把用户填的 Base URL 补成完整地址（官方地址 / 公司网关都能用）
  * 2. 组装请求体：system 提示词 + 历史轮数 + 附件 + 联网资料 + 采样参数
@@ -10,21 +10,29 @@
 'use strict';
 // ---------- 联网搜索 API ----------
 
-function getSearchEndpoint() {
-  let base = String(state.baseUrl || DEFAULT_STATE.baseUrl).trim();
+function parseApiUrl(value) {
+  let base = String(value || '').trim();
+  if (/^(?!https?:)[a-z][\w+.-]*:\/\//i.test(base)) throw new Error('仅支持 HTTP 或 HTTPS 地址');
   if (!/^https?:\/\//i.test(base)) base = 'https://' + base;
-  base = base.replace(/\/+$/, '');
-  base = base.replace(/\/chat\/completions$/i, '');
-  if (/\/v1\/tools\/search$/i.test(base)) return base;
-  if (/\/v1$/i.test(base)) return base + '/tools/search';
-  return base + '/v1/tools/search';
+  const url = new URL(base);
+  if (url.username || url.password || url.hash) throw new Error('无效的接口地址');
+  return url;
+}
+
+function getSearchEndpoint() {
+  const url = parseApiUrl(activeApi().baseUrl);
+  const path = url.pathname.replace(/\/+$/, '').replace(/\/chat\/completions$/i, '');
+  if (!/\/v1\/tools\/search$/i.test(path)) {
+    url.pathname = path + (/\/v1$/i.test(path) ? '/tools/search' : '/v1/tools/search');
+  }
+  return url.href;
 }
 
 async function callSearchApi(query, oriQuestion, signal, opts) {
   const options = opts || {};
   const count = Math.max(1, Math.min(Number(options.count) || 5, 20));
   const needContent = options.needContent !== false;
-  const key = String(state.apiKey || '').trim().replace(/^Bearer\s+/i, '');
+  const key = activeApi().apiKey.replace(/^Bearer\s+/i, '');
   if (!key) throw new Error('未配置 API Key');
   const url = getSearchEndpoint();
   const body = {
@@ -121,11 +129,10 @@ function buildSearchContextBlock(results) {
 // ---------- 发送与 API ----------
 
 function getEndpoint() {
-  let base = String(state.baseUrl || DEFAULT_STATE.baseUrl).trim();
-  if (!/^https?:\/\//i.test(base)) base = 'https://' + base;
-  base = base.replace(/\/+$/, '');
-  if (/\/chat\/completions$/i.test(base)) return base;
-  return base + '/chat/completions';
+  const url = parseApiUrl(activeApi().baseUrl);
+  const path = url.pathname.replace(/\/+$/, '');
+  url.pathname = /\/chat\/completions$/i.test(path) ? path : path + '/chat/completions';
+  return url.href;
 }
 
 /**
@@ -206,26 +213,36 @@ function buildRequestPayload(conv, userMsgId) {
     messages.push({ role: m.role, content: content });
   });
 
+  const api = activeApi();
   const payload = {
-    model: state.model || 'deepseek-flash',
+    model: api.model,
     messages: messages,
     stream: true
   };
 
-  if (!/reasoner/i.test(payload.model)) {
-    payload.temperature = Number(settings.temperature);
-    payload.top_p = Number(settings.topP);
+  // 部分模型固定采样参数。其他预设在用户未调参时沿用服务端默认值。
+  const reasoner = /reasoner/i.test(api.model);
+  const fixedSampling = reasoner || /^(gpt-5|o[134]\b|kimi-k|MiniMax-M)/i.test(api.model);
+  if (!fixedSampling) {
+    const legacyParams = api.id === 'deepseek' || api.id === 'custom_legacy';
+    if (legacyParams || settings.temperature !== DEFAULT_CONV_SETTINGS.temperature) {
+      payload.temperature = Number(settings.temperature);
+    }
+    if (legacyParams || settings.topP !== DEFAULT_CONV_SETTINGS.topP) {
+      payload.top_p = Number(settings.topP);
+    }
   }
 
   const maxTokens = Math.round(Number(settings.maxTokens));
   if (Number.isFinite(maxTokens) && maxTokens > 0) {
-    payload.max_tokens = maxTokens;
+    const completionLimit = ['openai', 'grok', 'minimax'].includes(api.id) || /^(gpt-5|o[134]\b)/i.test(api.model);
+    payload[completionLimit ? 'max_completion_tokens' : 'max_tokens'] = maxTokens;
   }
 
-  if (state.sendReasoningEffort &&
+  if (api.sendReasoningEffort &&
       settings.reasoningEffort &&
       settings.reasoningEffort !== 'off' &&
-      !/reasoner/i.test(payload.model)) {
+      !reasoner) {
     payload.reasoning_effort = settings.reasoningEffort;
   }
 
@@ -234,7 +251,7 @@ function buildRequestPayload(conv, userMsgId) {
 
 async function callChatApi(payload, signal, onDelta) {
   const url = getEndpoint();
-  const key = String(state.apiKey || '').trim().replace(/^Bearer\s+/i, '');
+  const key = activeApi().apiKey.replace(/^Bearer\s+/i, '');
   if (!key) throw new Error('未配置 API Key');
 
   let response;
@@ -252,7 +269,7 @@ async function callChatApi(payload, signal, onDelta) {
     });
   } catch (err) {
     if (err && err.name === 'AbortError') throw err;
-    const networkError = new Error('网络请求失败，可能被公司路由器/代理拦截');
+    const networkError = new Error('请求失败，请检查接口地址、网络及服务端是否允许浏览器跨域访问（CORS）');
     networkError.cause = err;
     throw networkError;
   }
