@@ -4,12 +4,13 @@
  * 1. 屏幕最多 4 个窗格，布局由 state.layout（1/2/3/4）决定
  * 2. 每个窗格显示哪个对话记在内存的 paneIds 数组里（不写进存档，
  *    所以刷新页面后窗格是空的，由用户拖入；单窗口时默认给一个新对话草稿）
- * 3. 侧栏开关是半圆拖手：收起状态记在 localStorage；
- *    只有点击才会展开/收起，展开时拖手贴在侧栏右边缘（工作区左侧）
+ * 3. 桌面侧栏开关悬停时从边缘浮出，点击切换，收起状态记在 localStorage。
+ *    窄屏使用左上角抽屉按钮，展开状态与桌面独立。
  * ========================================================================== */
 'use strict';
 
 const SIDEBAR_STORAGE_KEY = 'ds-sidebar-collapsed';
+const drawerLayout = window.matchMedia('(max-width: 880px)');
 
 function paneElOf(index) {
   return paneEls[index] || document.querySelector('.pane[data-pane="' + index + '"]');
@@ -99,6 +100,7 @@ function workspaceFocusPane(index) {
   const limit = state ? state.layout : 1;
   if (index < 0 || index >= limit) return;
   const changed = activePane !== index;
+  if (!changed && state.activeId === (paneIds[index] || null)) return;
   activePane = index;
   state.activeId = paneIds[index] || null;
   for (let i = 0; i < PANE_COUNT; i++) {
@@ -132,7 +134,7 @@ function workspaceAssignConv(paneIndex, convId) {
   state.activeId = convId;
   if (typeof clearPendingFiles === 'function') clearPendingFiles();
   saveState();
-  if (typeof renderAll === 'function') renderAll();
+  if (typeof renderAll === 'function') renderAll({ preserveMessages: true });
   if (typeof loadComposer === 'function') loadComposer();
   if (typeof scrollToBottomHard === 'function') scrollToBottomHard(paneIndex);
   const input = paneQueryIn(paneIndex, '.pane-input');
@@ -155,7 +157,7 @@ function workspaceClearPane(index) {
   }
   if (typeof clearPendingFiles === 'function') clearPendingFiles();
   saveState();
-  if (typeof renderAll === 'function') renderAll();
+  if (typeof renderAll === 'function') renderAll({ preserveMessages: true });
   if (typeof loadComposer === 'function') loadComposer();
 }
 
@@ -229,17 +231,18 @@ function sidebarCollapsedApply() {
     app.classList.toggle('sidebar-collapsed', sidebarCollapsed);
     if (scrollSnapshots) restorePaneScrollAnchors(scrollSnapshots);
   }
+  syncSidebarToggle();
+}
+
+function syncSidebarToggle() {
   const btn = $('#sidebarToggle');
-  if (btn) {
-    const label = sidebarCollapsed ? '展开侧边栏' : '收起侧边栏';
-    btn.title = label;
-    btn.setAttribute('aria-label', label);
-    btn.setAttribute('aria-expanded', sidebarCollapsed ? 'false' : 'true');
-  }
+  const open = drawerLayout.matches ? $('#sidebar').classList.contains('open') : !sidebarCollapsed;
+  btn.setAttribute('aria-label', open ? '收起侧边栏' : '展开侧边栏');
+  btn.setAttribute('aria-expanded', String(open));
 }
 
 function sidebarToggleClick() {
-  if (window.innerWidth <= 880) {
+  if (drawerLayout.matches) {
     const sidebar = $('#sidebar');
     const overlay = $('#sidebarOverlay');
     if (sidebar && sidebar.classList.contains('open')) {
@@ -247,6 +250,7 @@ function sidebarToggleClick() {
     } else {
       if (sidebar) sidebar.classList.add('open');
       if (overlay) overlay.classList.add('show');
+      syncSidebarToggle();
     }
     return;
   }

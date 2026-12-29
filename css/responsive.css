@@ -15,27 +15,36 @@
   #sidebarOverlay{display:block}
   #sidebarOverlay.show{opacity:1;pointer-events:auto}
   .mobile-only{display:inline-flex}
-  .sidebar-toggle{width:18px;height:58px;top:50%}
-  #app:not(.sidebar-collapsed) .sidebar-toggle,
-  #app.sidebar-collapsed .sidebar-toggle{left:0}
-  .sidebar-head{height:46px;flex-basis:46px;padding:0 10px}
+  .sidebar-toggle{width:32px;height:32px;top:7px;left:7px;transform:none;border-radius:9px;color:var(--text-2)}
+  .sidebar-toggle:hover{background:var(--hover)}
+  .drawer-icon{display:block;width:18px;height:18px}
+  .sidebar-head{height:52px;flex-basis:52px;padding:0 10px 0 44px}
+  .pane:first-child .pane-head{padding-left:46px}
   #workspace[data-layout="2"],#workspace[data-layout="3"]{grid-template-columns:1fr}
-  #workspace[data-layout="2"]{grid-template-rows:repeat(2,minmax(0,1fr))}
-  #workspace[data-layout="3"]{grid-template-rows:repeat(3,minmax(0,1fr))}
+  #workspace{overflow-y:auto}
+  #workspace[data-layout="2"]{grid-template-rows:repeat(2,minmax(300px,1fr))}
+  #workspace[data-layout="3"]{grid-template-rows:repeat(3,minmax(300px,1fr))}
   .pane-head{height:46px;flex-basis:46px;padding:0 8px 0 10px;gap:6px}
   .pane-head .chat-title{font-size:12.5px}
   .pane-actions .icon-btn{width:27px;height:27px}
-  .pane-viewport{padding:46px 0 80px}
+  .pane-viewport{padding:46px 0 100px}
   .pane-messages{padding:18px 12px 26px 24px}
   .pane-composer-wrap{padding:0 18px 14px}
-  .composer{padding:7px 10px 6px;border-radius:16px}
-  .suggestions{grid-template-columns:1fr}
   .row{grid-template-columns:1fr}
   .msg.user .bubble{max-width:90%}
-  .msg.assistant .msg-body{max-width:calc(100% - 38px)}
   #retryBanner{top:9px;left:12px;right:12px;transform:none;width:auto;max-width:none}
   .modal{padding:12px}
   .modal-card{padding:20px;border-radius:16px}
   .composer-status{max-width:132px;padding:3px 9px;font-size:10px}
   .composer-status .status-text{max-width:82px}
+}
+@media (max-width:600px){
+  #workspace[data-layout="4"]{grid-template-columns:1fr;grid-template-rows:repeat(4,minmax(300px,1fr))}
+  #workspace:not([data-layout="1"]) .pane-composer-wrap{padding:0 14px 10px}
+  #workspace:not([data-layout="1"]) .pane.is-draft .pane-composer-wrap{padding-top:10px}
+  #workspace:not([data-layout="1"]) .welcome{margin-bottom:12px}
+  #workspace:not([data-layout="1"]) .welcome h2{font-size:19px}
+  #workspace:not([data-layout="1"]) .pane-input{min-height:30px;font-size:13px}
+  #workspace:not([data-layout="1"]) .composer{padding:5px 8px}
+  #workspace:not([data-layout="1"]) .pane-viewport{padding-bottom:78px}
 }

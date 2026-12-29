@@ -2,7 +2,7 @@
    components.css ｜ 组件层：可复用的零件
    --------------------------------------------------------------------------
    消息操作按钮 / Markdown 表格 / 右侧对话历史导航 / 拖拽遮罩 / 各类弹窗
-   配色：DeepSeek 网页端浅色——白底浅灰、蓝色强调，纯色不用渐变
+   配色随 base.css 主题切换，输入框虹彩由静态遮罩与移动色带组成
    ========================================================================== */
 /* ---------- 消息底部的操作按钮 ---------- */
 .msg-actions{display:flex;align-items:center;gap:4px;margin-top:8px;opacity:.72;transition:opacity .18s;flex-wrap:wrap}
@@ -50,55 +50,43 @@
   color:var(--accent);animation:blink 1s steps(1) infinite;vertical-align:-1px;
 }
 
-/* 低饱和虹彩描边：输入框仅在聚焦激活时点亮，思考过程仅在“思考中”时点亮 */
-.composer,
-.reasoning.is-thinking{position:relative}
-.reasoning.is-thinking{overflow:visible}
-.composer:focus-within::after,
+/* 亮边和柔光复用同一条闭合轮廓，避免分块遮罩在缩放后出现像素缝。
+   SVG 是固定遮罩，只有下方的色带平移。轮廓半径与输入框一致，四周留 21px 柔光。 */
+.composer-aura{display:none}
+.composer:focus-within .composer-aura{
+  display:block;position:absolute;inset:-21px;pointer-events:none;z-index:1;overflow:hidden;
+  mask:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='white'>\
+    <defs><rect id='ring' x='21' y='21' rx='21' style='width:calc(100%25 - 42px);height:calc(100%25 - 42px)'/></defs>\
+    <use href='%23ring' stroke-width='5' opacity='.85' filter='blur(7px)'/>\
+    <use href='%23ring' stroke-width='2' opacity='.6' filter='blur(2px)'/>\
+    <use href='%23ring' stroke-width='1.8'/></svg>") center/100% 100% no-repeat;
+}
+.composer-aura::before{
+  content:"";position:absolute;top:0;bottom:0;left:-12%;width:248%;
+  background:linear-gradient(90deg,#508bff,#8866ff,#ef79dc,#ff986c,#4ed89e,#2fcdf0,#508bff) 0 0/50% 100%;
+  transform:skewX(-12deg);
+  animation:prismFlow 11s linear infinite;
+}
+@supports not (mask:linear-gradient(black,transparent)){
+  .composer:focus-within .composer-aura,.reasoning.is-thinking::before{display:none}
+  .composer:focus-within::before{border-color:var(--accent)}
+}
+@keyframes prismFlow{to{transform:translateX(-50%) skewX(-12deg)}}
+.reasoning.is-thinking{position:relative;overflow:visible}
 .reasoning.is-thinking::before{
   content:"";position:absolute;inset:-1px;border-radius:inherit;
-  padding:1.5px;pointer-events:none;z-index:2;
-  background:conic-gradient(from 0deg,
-    var(--glow-1),var(--glow-2),var(--glow-3),var(--glow-4),var(--glow-5),var(--glow-6),var(--glow-1));
-  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
-  -webkit-mask-composite:xor;
+  padding:1.5px;pointer-events:none;
+  background:linear-gradient(110deg,#4aa6ff,#947aff,#f590b8,#f8b875,#48ccbb);
   mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
   mask-composite:exclude;
-  will-change:filter;
-  animation:glowHue 10s linear infinite,glowBreathe 5s ease-in-out infinite;
+  animation:glowBreathe 3s ease-in-out infinite;
 }
-/* 输入框背后的衍射光晕：从贴着玻璃的紧致亮边，到向外逐级变宽、变淡的五层柔光。
-   每层用各自的环宽、blur 半径、饱和度和峰值透明度，把单次模糊容易出现的亮度台阶
-   抹成连续的衰减。彩色环先单独画在子层的伪元素上，再由不带 mask 的父层做 blur，
-   避免 mask 把模糊后的外溢部分重新裁回边框。 */
-.composer-aura{
-  position:absolute;inset:-1px;border-radius:inherit;
-  pointer-events:none;z-index:-2;
+@media (prefers-reduced-motion:reduce){
+  .composer-aura::before,.reasoning.is-thinking::before{animation:none}
 }
-.composer-aura i{
-  position:absolute;inset:0;border-radius:inherit;
-  pointer-events:none;opacity:0;
-  filter:blur(var(--aura-blur)) saturate(var(--aura-sat));
+.motion-paused .composer-aura::before,.motion-paused .reasoning.is-thinking::before{
+  animation-play-state:paused;
 }
-.composer-aura i::before{
-  content:"";position:absolute;inset:0;border-radius:inherit;
-  pointer-events:none;
-  padding:var(--aura-pad);
-  background:conic-gradient(from 0deg,
-    var(--glow-1),var(--glow-2),var(--glow-3),var(--glow-4),var(--glow-5),var(--glow-6),var(--glow-1));
-  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
-  -webkit-mask-composite:xor;
-  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
-  mask-composite:exclude;
-}
-.composer-aura-far{--aura-pad:8px;--aura-blur:20px;--aura-sat:1.36;--aura-peak:.62}
-.composer-aura-wide{--aura-pad:6px;--aura-blur:14px;--aura-sat:1.3;--aura-peak:.52}
-.composer-aura-mid{--aura-pad:4px;--aura-blur:9px;--aura-sat:1.22;--aura-peak:.4}
-.composer-aura-near{--aura-pad:2.5px;--aura-blur:5px;--aura-sat:1.14;--aura-peak:.34}
-.composer-aura-inner{--aura-pad:1px;--aura-blur:2.2px;--aura-sat:1.08;--aura-peak:.36}
-/* 五层色环固定在各自的合成层里，只让父层整体转色相、子层呼吸透明度。 */
-.composer:focus-within .composer-aura{animation:glowHue 10s linear infinite;will-change:filter}
-.composer:focus-within .composer-aura i{animation:glowAura 5s ease-in-out infinite;will-change:opacity}
 /* 消息里的附件 */
 .attach-chips{display:flex;flex-direction:column;gap:6px;margin-bottom:9px}
 .attach-chip{

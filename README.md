@@ -4,7 +4,7 @@
 
 本目录只有一个可运行的版本：`index.html`（结构）+ `css/`（表现）+ `js/`（行为）+ `vendor/`（第三方库）。
 
-它最初是两个单文件版（v7、v11），后来按“HTML / CSS / JS 分层”拆开，**单文件原件已删除**，这里只保留拆分后的维护版。拆分是逐行搬运，没有改动业务逻辑；之后又陆续加了代码块高亮、mermaid 流程图（含放大预览和导出 PNG）、代码块工具栏重做、DeepSeek 网页端同款的浅色风格、左下角的**深色 / 浅色主题切换**，以及**让 AI 自己决定搜什么、搜几个网页的联网搜索**，这些只存在于拆分版里。最近的界面改动还包括：聊天 Markdown 参照 Typora 的 `ds.css` 风格、修复有序列表编号、侧栏可收起（半圆形拖手：展开时贴在侧栏右边缘、收起时回到屏幕最左侧，悬停只改变透明度）、最多 4 个窗口并排（从侧栏拖对话进窗格）、**窗格标题栏和输入框的半透明玻璃质感**（输入框浮在消息上方，滚动时内容从其下方经过并被模糊），输入框与“思考中”的思考过程框带**低饱和彩虹流转描边**（输入框聚焦时还有由近及远五层渐淡的六色衍射光晕，失焦后恢复普通边框；思考过程框保留 1.5px 彩色边框，思考结束即熄灭），右侧历史导航改成贴在窗格右边距的**迷你小点**（平时几乎不占位置，鼠标进入右侧整条区域时整列放大，按鼠标位置自动高亮最近的点，当前点让位成中性灰，不再压缩相邻点），Markdown 删除线加粗到 3px 且连续不断开。侧栏对话条目改成带边框的卡片：默认灰底、悬停白底、选中蓝底，条目之间留 8px 间距。同时对侧栏条目、窗格标题栏、按钮和圆角/阴影做了统一重构；同时去掉了右侧历史导航的“历史”标签、标题下方的模型/参数元信息，以及输入框左下角的参数提示。长对话改为**每窗只挂载最近 20 条消息、上翻自动分批补载**，并加入完成消息的 Markdown LRU 缓存和按动画帧合并的流式绘制；毛玻璃与五层衍射光晕的视觉效果保持不变。
+新对话采用无 Logo 的居中布局。输入框下方有四个快捷问题，左下角可以直接打开模型设置。发送第一条消息后，输入框移至窗格底部。页面支持浅色与深色主题、多窗口、长对话分批加载、Markdown 代码高亮、Mermaid 图表和联网搜索。
 
 > 本目录是 **AI 生成的完成版**，用来对照和直接使用。想自己从零手写一遍，看同级的 [`../self-code/开发说明书.md`](../self-code/开发说明书.md)。
 
@@ -85,7 +85,7 @@ ai-code/
 
 | 方面 | 变化 |
 | --- | --- |
-| 存储 | `localStorage` → **IndexedDB**（库 `deepseek_flash_local_chat`，表 `app_state`）；首次打开会把旧 localStorage 数据自动迁移过来；写入改成 300ms 防抖 + 串行队列；IndexedDB 不可用时回退 localStorage |
+| 存储 | `localStorage` → **IndexedDB**（库 `deepseek_flash_local_chat`，表 `app_state`）；首次打开会把旧 localStorage 数据自动迁移过来；写入改成 120ms 合并 + 串行队列；IndexedDB 不可用时回退 localStorage |
 | 显示 | 新增**右侧对话历史导航**，随滚动高亮当前对话；消息区支持**滚动跟随**（用户往上翻就暂停自动滚底）；长对话只挂载最近 20 条，上翻或点历史点自动补载更早消息，完整数据始终保留 |
 | 闪烁修复 | 输入框右下角改成**状态徽章**、停止按钮改成三态（停止 / 重试中 / 隐藏），状态没变就不碰 DOM —— 不再靠反复改 placeholder，重试时输入区不再闪 |
 | 启动 | `init()` 改为 async；读取失败时降级成空状态，页面照常可用 |
@@ -132,7 +132,7 @@ CSS 的规则是：**同一优先级下，后出现的覆盖前面的**。所以
 - `base.css` 必须最先，因为 `var(--accent)` 这些变量要先定义，后面才能用；
 - `responsive.css` 必须最后，窄屏规则才能盖掉宽屏的默认值。
 
-### JS：`index.html` 里 16 个 `<script>`（其中 1 个是第三方库）
+### JS 加载顺序
 
 ```html
 <!-- 基础层：谁都要用的东西 -->
@@ -141,7 +141,7 @@ CSS 的规则是：**同一优先级下，后出现的覆盖前面的**。所以
 <script src="js/store.js"></script>      <!-- 本地存储 -->
 <script src="js/attachments.js"></script>
 <script src="js/highlight.js"></script>  <!-- 代码块高亮 -->
-<script src="vendor/mermaid.min.js"></script>  <!-- 第三方：mermaid 流程图（自带全局变量 mermaid） -->
+<!-- 首次出现完整图表时，diagram.js 动态加载本地 vendor/mermaid.min.js -->
 <script src="js/markdown.js"></script>
 
 <!-- 能力层 -->
@@ -163,7 +163,7 @@ CSS 的规则是：**同一优先级下，后出现的覆盖前面的**。所以
 两个关键点：
 
 1. **全部放在 `</body>` 之前**，所以脚本执行时 DOM 已经存在，不需要 `defer`，也不需要 `DOMContentLoaded`。
-2. **`main.js` 必须最后**。前面 14 个自有脚本只是“声明函数、定义变量”，一声不响；只有 `main.js` 末尾的 `init()` 会真正开始跑。（`vendor/mermaid.min.js` 是第三方库，加载时就自带一个全局 `mermaid` 对象，不需要我们初始化，等真正渲染图表时才调用。）
+2. **`main.js` 必须最后加载**。它在末尾调用 `init()`，启动时无需等待图表库。
 
 ### 依赖方向
 
@@ -196,7 +196,7 @@ config.js（常量 + state）· utils.js（工具）· store.js（IndexedDB）·
 
 ### `index.html` —— 只写“有什么”
 
-- 页面分区：半圆形侧栏拖手 `#sidebarToggle`（展开时贴侧栏右边缘、收起时在屏幕最左侧；悬停只变清晰，点击才切换收起/展开）+ 侧栏 `#sidebar`（顶部 `.sidebar-head`：左边“工作区”标签，右边布局切换 `#layoutSwitcher`；4 个按钮对应 `data-layout` 1~4）→ 主区 `#main`（提示条 `#retryBanner` 是绝对定位的悬浮层，不占布局流；窗格容器 `#workspace` 始终占据其下的主区）→ 4 个弹窗 → 图表放大预览遮罩 `#diagramLightbox` → `#toast`。
+- 页面分区：贴边侧栏开关 `#sidebarToggle`（展开时贴侧栏右边缘、收起时在屏幕最左侧；悬停时从边缘凸出，点击才切换收起/展开）+ 侧栏 `#sidebar`（顶部 `.sidebar-head`：左边“工作区”标签，右边布局切换 `#layoutSwitcher`；4 个按钮对应 `data-layout` 1~4）→ 主区 `#main`（提示条 `#retryBanner` 是绝对定位的悬浮层，不占布局流；窗格容器 `#workspace` 始终占据其下的主区）→ 4 个弹窗 → 图表放大预览遮罩 `#diagramLightbox` → `#toast`。
 - 单窗口模式下 `#workspace` 里是一个 `.pane`（由 `#paneTemplate` 的 `<template>` 克隆出来），每个窗格自带半透明标题栏、消息区、历史导航（没有“历史”标签）和输入区（输入框 `.pane-input`、发送 `.pane-send`、状态徽章 `.pane-status`、附件条 `.pane-attachbar`；标题下方的模型/参数元信息和输入框左下角的参数提示都已删除）。多窗口时按布局复制出 2 / 3 / 4 个 `.pane`，对话从侧栏拖进窗格即可显示。
 - 侧栏底部 `.sidebar-foot` 依次是「深色模式 / 浅色模式切换」「API 设置」「数据管理」「本地保存提示」；主题按钮就是 `#themeToggleBtn`，右边的文字会随当前主题在“深色模式 / 浅色模式”之间变化。
 - 全部用 `id` 和 `class` 标记，JS 通过 `$('#id')` 找元素，CSS 通过 `.class` 上样式。
@@ -208,24 +208,24 @@ config.js（常量 + state）· utils.js（工具）· store.js（IndexedDB）·
 
 ### `css/base.css` —— 变量与地基
 
-- `:root { ... }`（第 10 行起）是整套“设计令牌”，分三层：基础色（`--bg` `--sidebar` `--border` `--text` `--text-2` `--muted` `--accent` `--accent-2` `--danger`…）、组件色（`--bubble` 用户气泡底、`--hover` / `--hover-strong` 悬停底、`--conv-bg` / `--conv-hover-bg` / `--conv-active-border` 侧栏对话卡片的默认灰底 / 悬停白底 / 选中边框、`--accent-soft` 浅蓝高亮底、`--seg-active` 分段按钮/布局按钮选中底、`--ok-soft` 成功提示底、`--code-bg` / `--code-head` / `--code-text` 代码块、`--glass-bg` / `--glass-border` 玻璃质感的半透明标题栏与输入框（浅色 `rgba(243,246,255,.40)`、深色 `rgba(38,42,54,.34)`）、六色低饱和虹彩描边 `--glow-1` ~ `--glow-6`、`--rail-item` 迷你历史点颜色、`--header-bg`、`--toast-bg`、`--lb-bg` 放大遮罩、`--banner-warn/error/info-*` 提示条…）、以及 `--radius` / `--font` / `--shadow-sm|md|lg`（浅色与深色各一套阴影）这类尺寸排版变量。
+- `:root` 定义浅色主题的背景、文字、强调色、面板、阴影和代码块配色。`--ambient` 控制欢迎页底色，`--composer-shadow` 控制输入框阴影。
 - 聊天 Markdown 专用色从 `--md-strong`（第 81 行）开始：标题 `--md-h1~h6`、正文强调 `--md-strong`、链接 `--md-link`、引用 `--md-quote`、表格头 `--md-table-head`、行内代码 `--md-code-text` / `--md-code-bg` 等。排版规则在 `components.css` 里照着 Typora 的 `ds.css` 重写，颜色都走这些变量。
-- 浅色配色完全照 DeepSeek 网页端：纯白背景、`#f9fafb` 侧栏、`#1f2329` 正文、`#4d6bfe` 蓝色强调。背景本身都是纯色、没有渐变，只有卡片、按钮和代码块保留少量阴影与圆角。
-- **深色主题不是第二套 CSS**：文件后半段（第 134 行起）有一块 `:root[data-theme="dark"] { ... }`，把上面这些令牌整组换成深色值（背景 `#17181a`、侧栏 `#1e1f23`、正文 `#e6e8ec`、边框 `#2e3138`、气泡 `#252a34`、强调色提亮到 `#4f6bff`、阴影换成更深的 `--shadow-*`…），Markdown 的 `--md-*` 也跟着换成 `ds.css` 的 One Dark 系色板。`layout.css` / `components.css` 里只写 `var(--xxx)`，所以换主题不用改选择器。
+- 浅色主题用近白画布和蓝紫强调色。欢迎页保留淡色背景，消息区以阅读为主。
+- `:root[data-theme="dark"]` 为深色主题覆盖同名变量，正文和代码块同步切换。
 - 想改品牌色或做第三套主题：复制那块 `[data-theme="dark"]`，换一组值、换个属性名，再让 `theme.js` 认识它即可。
 - 之后是 `box-sizing` 重置、滚动条样式、`.hidden` / `.muted` 两个通用工具类。
 
 ### `css/layout.css` —— 骨架
 
-- 左边是侧栏 `#sidebar`（宽 280px）和半圆形拖手 `.sidebar-toggle`（第 13 行，默认半透明，悬停变清晰；`#app:not(.sidebar-collapsed) .sidebar-toggle{left:280px}`（第 23 行）让它展开时贴在侧栏右边缘，收起后回到 `left:0`）；侧栏顶部 `.sidebar-head`（第 40 行，高 50px）左边是“工作区”标签、右边是 `#layoutSwitcher`（4 个布局按钮）。右边 `#main`（第 124 行）是纵向 Flex，没有顶部工具条；其子项是 `#retryBanner` 和 `#workspace`，但 `#retryBanner` 绝对定位、脱离文档流，显示/隐藏或文字变化只覆盖在主区顶部，不会改变窗格的宽高或滚动位置，所以第一个窗格的标题栏 `.pane-head` 始终与侧栏顶部在同一行、同为 50px。
-- **布局切换**：`#workspace`（第 206 行）用 CSS Grid 按 `data-layout` 排窗格——1 列 / 2 列 / 3 列 / 2×2 四格；每个窗格 `.pane` 是纵向 Flex：`.pane-head`（第 240 行）→ `.pane-viewport`（第 258 行）→ `.pane-composer-wrap`（第 321 行）。聚焦的窗格（`.pane.is-active`）标题变亮（第 250 行），多窗口时顶部还有一条 2px 强调线。布局按钮放在侧栏顶部，所以必须点击拖手展开侧栏才能切换；窗格标题栏不为开关预留缩进，四个窗口的标题完全对齐。
-- **玻璃质感**：`.pane-head` 用 `position:absolute;top:0` 盖在消息区上方，背景 `var(--glass-bg)`，`-webkit-backdrop-filter` / `backdrop-filter: blur(16px) saturate(1.25)`（第 245–246 行）；`.pane-viewport` 顶部留 50px、底部留 72px（第 258 行 `padding:50px 0 72px`，窄屏和窄窗格改为 46px 顶部、70px/80px 底部，见 `responsive.css` 第 33 行与 `layout.css` 第 425 行）来补偿标题栏高度并为浮在上面的输入框留出滚动空间，滚动时内容从标题栏和输入框下面经过会被模糊。输入框 `.composer`（第 326 行）是一个透明的定位容器，玻璃面独立放在 `.composer::before`（第 333 行，`z-index:-1`）：`var(--glass-bg)` + `border:1px solid var(--glass-border)` + `backdrop-filter: blur(18px) saturate(1.25)` + `var(--shadow-sm)`，这样彩色光环可以待在玻璃后面而不是盖住文字。外层 `.pane-composer-wrap`（第 322 行）是 `position:absolute;bottom:0;pointer-events:none`，输入框本身 `pointer-events:auto`，所以它会浮在消息之上、真正透出下面的内容。为给外晕留出空间，输入框更紧凑：`max-width:760px`、`padding:7px 10px 6px`、`border-radius:17px`，单行高约 72px；`.pane-input` 单行行高 `1.52`、上限 `180px`（`render.js` 的 `autoGrow` 同步为 180）。wrap 内边距默认 `0 28px 18px`，窗格 ≤620px 时 `0 24px 16px`（同时光晕 blur 收紧），小屏 ≤880px 时 `0 18px 14px`；想调整大小/留白改这些数值。透明度/颜色改 `base.css` 的 `--glass-bg` / `--glass-border`，玻璃模糊强度改 `.composer::before` 的 `blur()`。
-- **虹彩流转描边与衍射光晕**：`components.css` 第 53 行起。`.composer:focus-within::after` 与 `.reasoning.is-thinking::before` 用固定纹样 `conic-gradient(from 0deg, --glow-1 … --glow-6)` 画六色低饱和渐变，通过 `mask-composite:exclude` 只留 1.5px 边框环。输入框另外在 HTML 里带一个 `aria-hidden="true"`、`pointer-events:none` 的 `.composer-aura` 装饰层，从外到内五层 `<i>`：`.composer-aura-far`（8px 色环 + `blur(20px) saturate(1.36)`，峰值透明度 .62）、`.composer-aura-wide`（6px / `blur(14px) saturate(1.3)` / .52）、`.composer-aura-mid`（4px / `blur(9px) saturate(1.22)` / .4）、`.composer-aura-near`（2.5px / `blur(5px) saturate(1.14)` / .34）、`.composer-aura-inner`（1px / `blur(2.2px) saturate(1.08)` / .36）。每层环宽 `--aura-pad`、模糊 `--aura-blur`、饱和度 `--aura-sat`、峰值透明度 `--aura-peak` 独立，叠起来是连续的径向衰减，而不是一条亮边突然跳到一条淡边。各层的 `i::before` 只负责画固定色环，`blur` 放在不带 mask 的父层 `<i>` 上，模糊才能向外真正扩散而不是被 mask 裁回边框。`.composer-aura` 在 `z-index:-2`、玻璃面 `::before` 在 `z-index:-1`、正文在更上层，所以彩色是从输入框背后溢出来的。窗格 ≤620px 时五层 blur 收紧为 `15px / 11px / 7px / 4px / 2px`（`layout.css` 的 `@container` 里用 `.composer .composer-aura-*` 覆盖各层 `--aura-blur`）。`base.css` 的 `glowHue` / `glowBreathe` / `glowAura` 控制色相流转和呼吸透明度：`glowHue` 用 `filter:hue-rotate(0deg → 360deg)` 在 10s 内整体转动色相（边框伪元素和 `.composer-aura` 父层直接执行，不再每帧改渐变角度），`glowBreathe` 与 `glowAura` 以 5s 在透明度上呼吸（`glowAura` 以每层 `--aura-peak` 的 68%～100% 呼吸，各层 `<i>` 带 `will-change:opacity`，父层与激活边框伪元素带 `will-change:filter`）。这样把持续动画放到更利于浏览器合成的属性上，减少输入重排时的主线程渐变重绘和栅格压力。输入框只在聚焦激活（`:focus-within`，点内部按钮也算）时出现描边和光晕，失焦后光环 `content:none / opacity:0 / animation:none` 并回到普通边框，多窗口时各窗格互不影响。`.reasoning.is-thinking` 的虹彩逻辑不变，由 `render.js` 的 `paintAssistant` 根据思考中状态添加/移除。
+- 桌面侧栏宽 280px，顶部是工作区布局切换。`#retryBanner` 是悬浮的重试提示条，出现和消失不会挤压消息区域。
+- 单、双、三、四窗使用 CSS Grid。桌面四窗为 2×2。新对话的标题、输入框和快捷问题都在 `#paneTemplate` 内，通过 `.is-draft` 控制布局。
+- `.composer::before` 提供玻璃背景。欢迎页下方没有消息滚过，关闭背景模糊。支持 `field-sizing:content` 的浏览器会自动计算多行输入高度，其他浏览器通过 `autoGrow()` 调整。
+- **虹彩描边与光晕**由 `css/components.css` 的 `.composer-aura` 绘制。内嵌 SVG 遮罩用同一条闭合圆角轮廓绘制亮边与柔光，避免缩放时在直边和圆角之间产生缝隙，铺在下层的渐变色带由 `prismFlow` 平移，每 11 秒循环一次。切换到其他窗口或后台标签时暂停，系统选择减少动态效果时保留静态彩边。
 - **右侧迷你历史点**：`components.css` 第 375–402 行的 `.pane-rail` 去掉背景、边框、阴影和毛玻璃，只留 `right:0; top:48%`、宽 24px 的连续命中区（不再是只有小点本身能触发），内部 `.pane-rail-items` 用 flex 竖排并靠右对齐，并设 `overflow:visible`，避免选中放大后被裁切。每个 `.rail-item` 默认只有 5×3px、透明度 .32，激活项 8×3px；鼠标进入 `.pane-rail`（`has-hover`）时整列放大为 9×4px，激活项放大到 13×5px。`js/ui.js` 的 `railNearestItem()`（第 346 行）按鼠标 Y 坐标在整条 rail 上找最近的 `.rail-item`，`railSetHover()` / `railClearHover()`（第 360 / 373 行）给它加 `.is-hover`、给 rail 加 `.has-hover`；因此鼠标点在两点之间、或点在 rail 的空白处，也会自动高亮最近的那个点并放大到 18×7px（激活项自身 20×8px），**其他点保持 9×4px，不再收缩邻居**。`.pane-rail.has-hover .rail-item.active:not(.is-hover)` 会把默认 active 点降回中性灰（9×4px、透明度 .55），整列只剩悬停点一个蓝色高亮，避免“当前点”和“选中点”同时亮；点击 rail 空白处也会按最近点跳转到对应消息。`render.js` 的 title 仍显示“第 N 轮 · 摘要”。
 - 空窗格只显示 `.pane-empty-hint`（第 221 行）的虚线卡片提示，不渲染任何操作按钮；单窗口没有对话时显示欢迎页。
 - 窗格内部用容器查询（`@container`）做自适应，窗格变窄时自动缩小边距、状态徽章省略长文案，多窗口并排也不挤。
 - 消息气泡（`.msg.user .bubble`，第 287 行）也在这里，因为它是“对话区”的主体结构。
-- 侧栏收起靠 `#app.sidebar-collapsed` 类（`sidebarCollapsedApply()` 加/去），收起后侧栏变成位置固定的隐藏层（z-index 80、`translateX(-101%)`、透明、不可点击），主区拿到全部宽度；只有点击半圆拖手才会切换，悬停不会自动展开。
+- 侧栏收起靠 `#app.sidebar-collapsed` 类（`sidebarCollapsedApply()` 加/去），收起后侧栏变成位置固定的隐藏层（z-index 80、`translateX(-101%)`、透明、不可点击），主区拿到全部宽度；只有点击贴边开关才会切换，悬停不会自动展开。
 
 ### `css/components.css` —— 零件
 
@@ -239,7 +239,7 @@ config.js（常量 + state）· utils.js（工具）· store.js（IndexedDB）·
 
 ### `css/responsive.css` —— 窄屏
 
-- 一个断点：`@media (max-width:880px)` 侧栏变成可滑出的抽屉（由左侧半圆拖手点击打开）、拖手缩小到 18×58 并回到屏幕最左侧、窗格标题栏变矮、消息区左侧留 24px 避开拖手、气泡变宽、弹窗更紧凑；多窗格在窄屏下自动堆叠成单列，迷你历史点在窄屏隐藏。中等宽度不再单独缩放历史点，保持同样的迷你尺寸。
+- 屏幕宽度不超过 880px 时，左上角按钮打开侧栏抽屉，双窗、三窗上下排列。600px 以内四窗也按纵向排列，窗格高度至少 300px，空间不足时可以滚动工作区。
 - 想加平板断点，就在这里再写一个 `@media`。
 
 ### `js/config.js` —— 配置与全局状态
@@ -264,7 +264,7 @@ config.js（常量 + state）· utils.js（工具）· store.js（IndexedDB）·
 ### `js/store.js` —— 数据层
 
 - **IndexedDB 存取**：`openDB()` / `idbGet()` / `idbPut()` / `idbDelete()`，库名 `deepseek_flash_local_chat`，表 `app_state`。为什么不用 localStorage：对话多了会超过 5MB，且写入是同步的、容易卡界面。
-- **写入调度**：`saveState()` 只是把写入排进 300ms 防抖队列，真正落盘由 `persistNow()` 串行执行（`persistChain`），避免频繁写；IndexedDB 不可用时回退到 localStorage。
+- `saveState()` 合并 120ms 内的写入，`persistNow()` 将保存操作串行执行。IndexedDB 的 `put` 会复制数据，写入前无需对全部历史额外做 JSON 编解码。首条消息发送前，新对话的草稿只留在内存中。
 - **启动读取**：`loadStateAsync()` 先读 IndexedDB，读不到再尝试旧版 localStorage 并**自动迁移**，最后交给 `normalizeState()`。
 - `normalizeState()` / `normalizeConversation()` / `normalizeSettings()`：把读回来的“野数据”补齐、收紧范围。**这一步是防崩的关键** —— 旧版本的数据结构、手改过的 JSON、被截断的存档，都要能安全降级而不是白屏。
 - `getActiveConv()` / `getConv()` / `makeConversation()` / `ensureConversation()`：对话对象的增删查；`ensureConversation()` 现在只负责修正“`activeId` 指向不存在的对话”这种脏数据，**不再凭空创建对话**。
@@ -302,7 +302,7 @@ config.js（常量 + state）· utils.js（工具）· store.js（IndexedDB）·
 
 ### `vendor/mermaid.min.js` —— 第三方流程图库
 
-- 官方 UMD 单文件（mermaid 11.4.1），**原样下载、没有改一行**。用普通 `<script>` 引入后会自带一个全局变量 `mermaid`，所以不需要 `npm`、不需要打包，双击 `index.html` 也能用。
+- 本地 UMD 库由 `js/diagram.js` 的 `loadMermaid()` 按需引入，多个图表共享一次加载。图表缓存最多保留 48 项。双击 `index.html` 即可使用。
 - 它会把 mermaid 文本（`graph TD; A-->B` 这种）画成 SVG。体积 2.5 MB，但只在本地加载，不联网。
 - 想升级 mermaid：从官网下载新的 `mermaid.min.js` 覆盖同名文件即可，`js/diagram.js` 只调用公开 API（`initialize` / `render`），一般不用改代码。
 
@@ -368,7 +368,7 @@ config.js（常量 + state）· utils.js（工具）· store.js（IndexedDB）·
 | `renderHistoryRail()` / `updateRailActive()` | 每个窗格右侧的历史导航：列出该对话、高亮当前位置 |
 | `createMessageElement()` / `paintAssistant()` | 造一条消息的 DOM；流式输出时只更新这一条。正文变化才重解析 Markdown 并重建正文，思考过程、状态、操作按钮就地更新；`assistantHtmlCache`（`WeakMap`）缓存每条消息的正文 key 与已生成的 HTML，完成/重试时正文没变就直接复用。用户消息里的搜索来源用 `<details class="search-ref-chip">` 折叠成“已搜索 N 个网页 / 点击展开来源” |
 | `updateAssistantElement()` | **局部更新**：在所有显示该对话的窗格里只更新对应消息，不重建整屏 —— 流式输出的关键性能点 |
-| `welcomeHTML()` | 单窗口空对话时的欢迎页 + 4 个快捷问题 |
+| `renderPaneState()` | 依据对话是否已有消息，切换欢迎页与聊天布局 |
 | `computeComposerStatus()` / `renderPaneComposerStatus()` / `renderComposerStatus()` | 窗格输入区状态徽章；按对话只给目标窗格计算，状态没变就不改文案，重试时不闪；旧的无参数遍历辅助仍保留给整页初始化 |
 | `updatePaneStopButton()` / `updateStopButton()` | 停止按钮三态：停止 / 重试中 / 隐藏（按窗格独立判断、只更新目标窗格） |
 | `beginStreamFollow()` / `streamFollowTick()` | 流式输出时跟随滚动，用户往上翻就暂停（只跟随发起请求的窗格） |
@@ -394,7 +394,7 @@ config.js（常量 + state）· utils.js（工具）· store.js（IndexedDB）·
 - `copyText()`：`navigator.clipboard` 失败时降级到 `execCommand('copy')`（内网 http 环境常用）。
 - 代码块「复制」按钮：点击后只把按钮里的 `.code-tool-label` 文字改成“已复制 / 失败”，1.2 秒后还原，图标不会被冲掉。
 - 主题按钮：`#themeToggleBtn` 的点击直接转给 `themeToggle()`（`js/theme.js`），`ui.js` 只负责绑这一下。
-- **侧栏折叠**：半圆形 `#sidebarToggle` 的点击转交给 `sidebarToggleClick()`（`workspace.js` 第 214 行）；窄屏下点击打开抽屉。
+- **侧栏折叠**：贴边开关 `#sidebarToggle` 的点击转交给 `sidebarToggleClick()`（`workspace.js` 第 214 行）；窄屏下点击打开抽屉。
 - **多窗口交互**：顶部 4 个布局按钮把 `data-layout` 交给 `workspaceSetLayout()`；侧栏对话条目 `dragstart` 记下对话 id，拖到某个 `.pane` 上 `drop` 时调 `workspaceAssignConv()`；点侧栏对话则放入当前焦点窗格；点已显示的窗格只是切焦点；窗格标题栏的 × 调 `workspaceClearPane()`。
 - `bindEvents()`：**44 个事件监听器全在这里**。想知道“点一下发生了什么”，从这儿按 id 找。
 
@@ -496,7 +496,7 @@ chat.js  performRequest()
 | 附件大小和数量上限 | `js/config.js` | `MAX_*`（第 18–20 行） |
 | 右侧历史导航最多几条 | `js/config.js` | `RAIL_MAX_ITEMS`（第 21 行） |
 | 右侧迷你历史点怎么放大 / 按鼠标位置选中 | `css/components.css` + `js/ui.js` | `.pane-rail` 规则（第 375–402 行）；`railNearestItem()` / `railSetHover()`（`ui.js` 第 346–375 行） |
-| 欢迎页那 4 个快捷问题 | `js/render.js` | `welcomeHTML()`（第 274 行） |
+| 欢迎页的四个快捷问题 | `index.html` | `#paneTemplate` 中的 `.suggestions` 和各按钮的 `data-prompt` |
 | 接口地址怎么拼 | `js/api.js` | `getEndpoint()`（第 123 行）/ `getSearchEndpoint()`（第 13 行） |
 | 请求体带哪些参数 | `js/api.js` | `buildRequestPayload()`（第 131 行） |
 | 自动重试的节奏 | `js/chat.js` | `scheduleAutoRetry()`（第 422 行） |
@@ -614,7 +614,7 @@ chat.js  performRequest()
 先看代码块开头那行有没有语言标记（```java 里的 `java` 就是开关；只写 ``` 会按纯文本显示）。语言标记不区分大小写，`c++`、`C++`、`cpp` 都行。如果标记没错还是不上色，检查 `index.html` 里有没有漏掉 `js/highlight.js` 这一行。
 
 **流程图（mermaid）不显示 / 一直转圈？**
-1. 确认 `vendor/mermaid.min.js` 还在（这个文件不能丢），并且 `index.html` 里它在 `js/diagram.js` **之前**加载；
+1. 确认 `vendor/mermaid.min.js` 在原路径，首次渲染图表时需要读取这个文件。
 2. 代码块里写 \`\`\`mermaid（或 `mmd`），第一行是 `graph TD` 这类图类型声明；
 3. 语法错误时卡片里会显示“图表渲染失败”并自动切到「源码」视图，按提示修语法即可；
 4. 流式输出中途会显示“等待代码块输入完成…”，等回复结束、代码块闭合后才会真正渲染。
@@ -650,7 +650,7 @@ chat.js  performRequest()
 4 个布局按钮在侧栏顶部“工作区”右边（单窗口 / 双窗口 / 三窗口 / 四窗口），必须展开侧栏才能切换。切到多窗口后窗格初始是空的，只显示提示文字；把侧栏里的对话条目**拖到**某个窗格上，它就会显示在那里，每个窗格有自己的输入框、历史导航和滚动位置。点击侧栏条目会把对话放进“当前聚焦的窗格”，点一下窗格标题栏即可聚焦（标题变亮，多窗口时顶部有 2px 强调线）。同一个对话不会同时占两个窗格；切回更少的窗口时，被隐藏窗格里的分配会清空并把焦点移回第一个窗格。窗格分配只存在内存里，刷新页面后窗格会重新变空，但对话本身都还在侧栏。
 
 **侧栏怎么收起来？按钮在哪？**
-屏幕左侧正中间有一个半圆形拖手（`#sidebarToggle`，桌面 20×64px，默认半透明，悬停变清晰），**点击**一下收起/展开侧栏（悬停不会自动打开），状态记在 `localStorage` 的 `ds-sidebar-collapsed` 里，刷新后保持。展开时拖手贴在侧栏右边缘、也就是工作区左侧（`left:280px`），像书签一样跟着侧栏；收起后侧栏隐藏（`#app.sidebar-collapsed`）并释放全部宽度，拖手回到屏幕最左侧（`left:0`，带过渡动画）。刷新时 `#app` 开头的内联启动脚本会在侧栏 DOM 解析前同步恢复收起类，所以上次收起的话打开页面会直接是收起状态，不会先展开再收起闪一下。布局切换按钮在侧栏顶部，所以收起状态下要先点击拖手展开侧栏才能切换。窄屏（≤880px）下拖手缩小到 18×58px 并始终贴在屏幕最左侧，点击打开侧栏抽屉，点遮罩或再点拖手关闭。
+桌面端的侧栏开关位于侧栏右边缘中点，侧栏收起后贴在屏幕左侧。平时只留一条细短的提示线，鼠标靠近或键盘聚焦时，带方向箭头的圆弧从边缘凸出。点击或按 Enter、空格切换侧栏。折叠状态保存在 `localStorage` 的 `ds-sidebar-collapsed` 中。窄屏（≤880px）用左上角的按钮打开抽屉，点遮罩或再点按钮关闭。
 
 **为什么 ```text``` 文本块和上下文字距奇怪？**
 现在所有代码块（包括 `text`）共用同一套 `.code-block` 样式：`pre` 的 margin 统一为 0，间距由 `.code-block` 自己的 `margin-bottom` 控制，所以文本块不会和普通段落多出或少掉一截空白。如果你改过 `components.css` 里 `.msg-content pre` 或 `.code-block pre` 的 margin，记得只改一处，别两边都加。
@@ -662,13 +662,13 @@ chat.js  performRequest()
 只改 `css/base.css` 第 10 行 `:root` 里的令牌（`--bg`、`--text`、`--accent`、`--bubble`、`--hover`…），按钮圆角、悬停、高亮效果会自动适配新配色。深色值在第 131 行 `:root[data-theme="dark"]`（其中的 `--md-*` 是聊天 Markdown 的 One Dark 色板，来自 Typora 的 `ds.css`）。代码高亮浅色在 `components.css` 的 `.code-block .hljs-*`、深色在同文件末尾的 `[data-theme="dark"]` 那段；流程图配色在 `diagram.js` 的 `diagramThemeVariables()`；导出 PNG 的底色在 `diagramExportBg()`。
 
 **输入框/思考框的彩色描边和光晕是什么做的？**
-纯 CSS，没有引入外部库，也不影响复制/选中，更不会挡住输入框、附件或发送按钮。`components.css` 的 `.composer:focus-within::after` 和 `.reasoning.is-thinking::before` 用固定渐变的 `conic-gradient` 画低饱和六色彩环，再通过 mask 只保留 1.5px 的清晰边框。输入框还多一个 `.composer-aura` 装饰层，在玻璃面后面用五层逐级变宽、经 `blur()` 的色环向外晕出：贴着边框的内层紧致，外层的 blur 更大、透明度更低，从内到外五级叠加成连续的衰减。流转效果由 `base.css` 的 `glowHue` / `glowBreathe` / `glowAura` 驱动：`glowHue` 用 `filter:hue-rotate(0deg → 360deg)` 转动整体色相（边框伪元素和 `.composer-aura` 父层，10s linear infinite），`glowBreathe` / `glowAura` 只改变透明度来呼吸（5s ease-in-out infinite；各层 `<i>` 跑 `glowAura`，峰值透明度 `--aura-peak` 的 68%～100%）。固定渐变配合整体滤镜和透明度动画，替代了以前每帧重新计算 conic-gradient 角度的做法，减少主线程重绘/栅格开销，减轻输入或流式输出时出现的卡顿、旧画面色块问题；五层形状、颜色和扩散范围保持不变。输入框只在聚焦激活（`:focus-within`，点内部按钮也算）时点亮描边和光晕，失焦后光晕立即收起、恢复普通边框；思考过程框只在“思考中…”阶段加 `.is-thinking`，思考结束或开始输出正文时由 `render.js` 移除这个类，描边就熄灭。想更淡/更亮：改 `base.css` 里的 `--glow-1`~`--glow-6`，或调 `components.css` 各 `.composer-aura-*` 的 `--aura-peak`；想改扩散范围：改同一组类的 `--aura-blur`（环宽 `--aura-pad` 在 `i::before` 里）；想改速度：改 `base.css` 的 `glowHue`/`glowBreathe`/`glowAura` 或 `components.css` 里 `animation` 的 `10s`/`5s`。
+彩边使用 CSS 和内嵌 SVG 遮罩。输入框聚焦时只运行一条平移动画，失焦后回到普通边框。光晕不会拦截输入或点击。思考框使用单独的透明度动画，思考结束后停止。
 
 **多窗口发送时，为什么其他窗格不再跟着抖一下？**
-旧版 `#retryBanner` 位于 `#main` 的纵向 Flex 文档流里，发送/重试时显示提示条会把下面的 `#workspace` 向下挤一段，所有窗格一起重排。现在 `#retryBanner` 改为 `position:absolute` 的悬浮层（小屏也只调整位置），只覆盖在主区顶部，不改窗格几何。除此之外，composer 的发送/停止按钮和状态徽章按 `conv.id` 只更新目标窗格；`renderPendingFiles()` 只重置实际有内容的附件条，不再循环写其他窗格；`paintAssistant()` 只在正文真正变化时重解析 Markdown，并缓存同一内容的 HTML；输入事件只更新正在输入的窗格。同一时间仍只允许一个请求在途（全局 `state.pending` guard 保留），但其他窗格在请求期间仍可编辑自己的草稿，发送按钮不会跟着全局变灰；点击发送时会由现有 guard 提示当前请求尚未结束。输入框聚焦时显示五层彩虹光晕，失焦恢复普通边框，多窗格互不影响。
+旧版 `#retryBanner` 位于 `#main` 的纵向 Flex 文档流里，发送/重试时显示提示条会把下面的 `#workspace` 向下挤一段，所有窗格一起重排。现在 `#retryBanner` 改为 `position:absolute` 的悬浮层（小屏也只调整位置），只覆盖在主区顶部，不改窗格几何。除此之外，composer 的发送/停止按钮和状态徽章按 `conv.id` 只更新目标窗格；`renderPendingFiles()` 只重置实际有内容的附件条，不再循环写其他窗格；`paintAssistant()` 只在正文真正变化时重解析 Markdown，并缓存同一内容的 HTML；输入事件只更新正在输入的窗格。同一时间仍只允许一个请求在途（全局 `state.pending` guard 保留），但其他窗格在请求期间仍可编辑自己的草稿，发送按钮不会跟着全局变灰；点击发送时会由现有 guard 提示当前请求尚未结束。输入框聚焦时显示虹彩光晕，失焦恢复普通边框，多窗格互不影响。
 
 **长对话为什么会卡顿/出现旧画面色块？现在的性能优化怎么工作？**
-消息对象和 IndexedDB 里的原文一直完整保存，性能问题主要来自把整段历史都变成 DOM（每条又包含代码高亮、表格、流程图和光晕层）。现在每个窗格的内存窗口 `paneMessageWindows[index]` 只挂载最近 `MESSAGE_RENDER_BATCH`（20）条消息，并自动对齐到用户提问；滚到距顶 `MESSAGE_LOAD_THRESHOLD`（72px）内才补上一批，插入前记录第一条可见消息的屏幕位置并在其后短暂校正（兼容图表/图片异步撑高）。右侧导航只列最近 `RAIL_MAX_ITEMS`（20）个提问，点到尚未挂载的更早提问会按批补到它出现；跳转期间 `paneNavigationLocks` 暂停自动补载，用户用滚轮、触摸、拖动、键盘操作会立即释放。发送时追加的新节点从最旧端修剪回最近一批，但不会删 `conv.messages` 里的数据。完成消息的 HTML 进入最多 80 条/2M 字符的 LRU（`markdown.js`），同窗重绘或加载时直接复用；流式中的半截内容跳过缓存，并用 `requestAnimationFrame` 把高频 `onDelta` 合并为每帧最多一次 Markdown 重解析/高亮，最终结果在请求返回时同步补齐。毛玻璃 `backdrop-filter: blur(...)`、五层衍射光晕与所有交互保持原样。想换批次大小改 `js/config.js` 的 `MESSAGE_RENDER_BATCH` 即可。
+消息对象和 IndexedDB 里的原文一直完整保存，性能问题主要来自把整段历史都变成 DOM（每条又包含代码高亮、表格、流程图和光晕层）。现在每个窗格的内存窗口 `paneMessageWindows[index]` 只挂载最近 `MESSAGE_RENDER_BATCH`（20）条消息，并自动对齐到用户提问；滚到距顶 `MESSAGE_LOAD_THRESHOLD`（72px）内才补上一批，插入前记录第一条可见消息的屏幕位置并在其后短暂校正（兼容图表/图片异步撑高）。右侧导航只列最近 `RAIL_MAX_ITEMS`（20）个提问，点到尚未挂载的更早提问会按批补到它出现；跳转期间 `paneNavigationLocks` 暂停自动补载，用户用滚轮、触摸、拖动、键盘操作会立即释放。发送时追加的新节点从最旧端修剪回最近一批，但不会删 `conv.messages` 里的数据。完成消息的 HTML 进入最多 80 条/2M 字符的 LRU（`markdown.js`），同窗重绘或加载时直接复用；流式中的半截内容跳过缓存，并用 `requestAnimationFrame` 把高频 `onDelta` 合并为每帧最多一次 Markdown 重解析/高亮，最终结果在请求返回时同步补齐。想换批次大小改 `js/config.js` 的 `MESSAGE_RENDER_BATCH` 即可。
 
 **为什么取消或失败的消息还看得见，却没有发给模型？**
 取消、失败、放弃的提问和回答会留在界面上供你核对，但 `api.js` 的 `collectRequestHistory()` 会成对过滤：历史提问只有在存在一条已经完成、正文非空且没有 `error` / `stopped` 的回答时才会发给模型。这样不会出现孤立的用户提问或失败残片，模型也就不会把它们误当成本次输入。当前正在发送/重试的提问是唯一例外，会正常发送一次；若这次重试成功，它会自动恢复为有效历史。被过滤提问上的附件、联网资料也一并排除，历史轮数的预算只计有效轮次。

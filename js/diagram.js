@@ -25,6 +25,8 @@ const diagramViewCache = new Map();   // 代码指纹 -> 'preview' | 'source'
 const diagramPending = new Set();     // 正在渲染的代码指纹
 let diagramSeq = 0;
 let diagramMermaidInited = false;
+let mermaidLoad = null;
+let diagramThemeVersion = 0;
 
 // 放大预览用的小状态：当前看着哪个块、缩放比例、平移量、拖动起点
 let diagramLbBlock = null;
@@ -44,6 +46,27 @@ function diagramMermaidReady() {
   return typeof window !== 'undefined' &&
     window.mermaid &&
     typeof window.mermaid.render === 'function';
+}
+
+// 只有真正需要画图才解析本地库。多个图表共享一次加载，失败时允许下次重试。
+function loadMermaid() {
+  if (diagramMermaidReady()) return Promise.resolve();
+  if (!mermaidLoad) {
+    mermaidLoad = new Promise(function (resolve, reject) {
+      const script = document.createElement('script');
+      script.src = 'vendor/mermaid.min.js';
+      script.onload = script.onerror = function () {
+        if (diagramMermaidReady()) resolve();
+        else {
+          mermaidLoad = null;
+          script.remove();
+          reject(new Error('无法加载本地图库 vendor/mermaid.min.js'));
+        }
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return mermaidLoad;
 }
 
 // 当前是不是深色主题（theme.js 里定义 themeCurrent；没加载时按浅色算）
@@ -187,10 +210,6 @@ function diagramApply(block) {
     diagramShowError(block, '代码超过 ' + (DIAGRAM_MAX_CODE / 1000) + ' 千字符，为了不卡界面已跳过渲染。');
     return;
   }
-  if (!diagramMermaidReady()) {
-    diagramShowError(block, '没有找到 mermaid 库（vendor/mermaid.min.js 可能没加载成功）。');
-    return;
-  }
   if (diagramPending.has(key)) {
     diagramShowHint(block, '<div class="diagram-hint">' + DIAGRAM_LOADING_HINT + '</div>');
     return;
@@ -200,24 +219,32 @@ function diagramApply(block) {
 }
 
 function diagramStartRender(block, code, key) {
-  diagramInitMermaid();
+  const version = diagramThemeVersion;
   diagramPending.add(key);
   block.dataset.diagramState = 'pending';
   diagramShowHint(block, '<div class="diagram-hint">' + DIAGRAM_LOADING_HINT + '</div>');
 
   let renderId = 'mmd-' + (++diagramSeq);
-  Promise.resolve()
-    .then(function () { return window.mermaid.render(renderId, code); })
+  loadMermaid()
+    .then(function () {
+      if (version !== diagramThemeVersion) return;
+      diagramInitMermaid();
+      return window.mermaid.render(renderId, code);
+    })
     .then(function (result) {
+      if (version !== diagramThemeVersion) return;
       const svg = result && typeof result === 'object' ? result.svg : result;
       if (!svg) throw new Error('mermaid 没有返回 SVG');
       diagramSvgCache.set(key, { svg: String(svg) });
     })
     .catch(function (err) {
+      if (version !== diagramThemeVersion) return;
       const message = (err && (err.message || err.str)) ? (err.message || err.str) : '未知错误';
       diagramSvgCache.set(key, { error: message });
     })
     .then(function () {
+      if (version !== diagramThemeVersion) return;
+      if (diagramSvgCache.size > 48) diagramSvgCache.delete(diagramSvgCache.keys().next().value);
       diagramPending.delete(key);
       diagramRefreshKey(key);
     });
@@ -257,6 +284,7 @@ function diagramRenderIn(root) {
 // 所以清掉缓存、用新主题重新初始化，再把页面上已有的图表全部重画一遍
 function diagramOnThemeChange() {
   if (!diagramMermaidReady()) return;
+  diagramThemeVersion++;
   diagramSvgCache.clear();
   diagramPending.clear();
   diagramMermaidInited = false;

@@ -40,11 +40,13 @@ function stripMarkdown(text) {
     .slice(0, 80);
 }
 
+const timeFormatter = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+
 function formatTime(ts) {
   const d = new Date(ts);
   const now = new Date();
   if (d.toDateString() === now.toDateString()) {
-    return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+    return timeFormatter.format(d);
   }
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
@@ -113,12 +115,13 @@ function stopReasoningTimer() {
 }
 
 function refreshReasoningTime() {
-  const conv = getActiveConv();
-  if (!conv) { stopReasoningTimer(); return; }
-  const active = conv.messages.find(function (m) {
-    return m.role === 'assistant' && m.pending && m.reasoningStartedAt && !m.reasoningEndedAt;
-  });
-  if (!active) { stopReasoningTimer(); return; }
+  if (document.hidden) return;
+  const conv = state.pending && getConv(state.pending.conversationId);
+  const active = conv && conv.messages[conv.messages.length - 1];
+  if (!active || !active.pending || !active.reasoningStartedAt || active.reasoningEndedAt) {
+    stopReasoningTimer();
+    return;
+  }
   const el = getMessageEl(active.id);
   if (!el) return;
   const summary = el.querySelector('.reasoning summary');

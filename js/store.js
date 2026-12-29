@@ -2,7 +2,7 @@
  * store.js ｜ 数据层：持久化与数据结构
  * --------------------------------------------------------------------------
  * 1. IndexedDB 存取（openDB / idbGet / idbPut / idbDelete）
- * 2. 写入调度：300ms 防抖 + 串行链，避免频繁写导致卡顿；失败回退 localStorage
+ * 2. 写入调度：120ms 合并 + 串行链，避免频繁写导致卡顿；失败回退 localStorage
  * 3. 启动读取：优先 IndexedDB，并把旧版 localStorage 数据一次性迁移过来
  * 4. 数据规范化 normalize*：补齐缺字段、收紧越界值，坏数据不能把页面搞崩
  * ========================================================================== */
@@ -92,6 +92,7 @@ function idbDelete(key) {
 /* ---------- 写入调度（防抖 + 串行） ---------- */
 let saveTimer = null;
 let persistChain = Promise.resolve();
+let persistQueued = false;
 
 function persistFallback() {
   // IndexedDB 不可用时退回 localStorage（可能容量有限）
@@ -104,15 +105,14 @@ function persistFallback() {
 
 function persistNow() {
   if (idbBroken) { persistFallback(); return; }
-  let snapshot;
-  try {
-    snapshot = JSON.parse(JSON.stringify(state));
-  } catch (err) {
-    console.warn('状态序列化失败', err);
-    return;
-  }
+  // put 本身就会结构化克隆。繁忙时只排一次后续写入，执行时取最新状态，
+  // 避免每个保存动作都在主线程把全部对话转成 JSON 再解析一遍。
+  if (persistQueued) return;
+  persistQueued = true;
   persistChain = persistChain.then(function () {
-    return idbPut(DB_KEY, snapshot).catch(function (err) {
+    persistQueued = false;
+    if (idbBroken) { persistFallback(); return; }
+    return idbPut(DB_KEY, state).catch(function (err) {
       console.warn('IndexedDB 写入失败，改用 localStorage', err);
       idbBroken = true;
       persistFallback();
@@ -335,10 +335,11 @@ async function loadStateAsync() {
         if (parsed && Array.isArray(parsed.conversations)) {
           raw = parsed;
           if (!idbBroken) {
-            try { await idbPut(DB_KEY, parsed); } catch (e) { console.warn('迁移写入失败', e); }
+            try {
+              await idbPut(DB_KEY, parsed);
+              localStorage.removeItem(LEGACY_KEY);
+            } catch (e) { console.warn('迁移写入失败，保留本地副本', e); }
           }
-          try { localStorage.removeItem(LEGACY_KEY); } catch (e) {}
-          console.info('已从 localStorage 迁移到 IndexedDB');
         }
       }
     } catch (err) {

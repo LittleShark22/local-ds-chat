@@ -10,26 +10,26 @@
 :root{
   color-scheme: light;
 
-  /* 底色：白 / 浅灰，全部是纯色，没有渐变 */
-  --bg:#ffffff;
-  --bg-2:#f7f8fa;
-  --sidebar:#f9fafb;
+  /* 浅色画布与侧栏 */
+  --bg:#fdfdff;
+  --bg-2:#f7f8fc;
+  --sidebar:#f5f6fb;
   --panel:#ffffff;
   --panel-2:#f2f4f7;
-  --conv-bg:#f6f7f9;
+  --conv-bg:transparent;
   --conv-hover-bg:#ffffff;
   --conv-active-border:rgba(77,107,254,.30);
 
   /* 线条与文字 */
-  --border:#e6e8ec;
+  --border:#e5e7f1;
   --border-strong:#d8dce3;
-  --text:#1f2329;
-  --text-2:#414852;
-  --muted:#8a919c;
+  --text:#1c2035;
+  --text-2:#424963;
+  --muted:#717994;
 
-  /* 主色：DeepSeek 蓝 */
-  --accent:#4d6bfe;
-  --accent-2:#3b5bdb;
+  /* 主色 */
+  --accent:#5758e6;
+  --accent-2:#4c4ed2;
   --accent-3:#7c5cff;
   --accent-soft:rgba(77,107,254,.1);
 
@@ -51,14 +51,8 @@
 
   /* 组件专用令牌：深色主题要整体换掉，所以不要写死在别的文件里 */
   --header-bg:rgba(255,255,255,.86);
-  --glass-bg:rgba(243,246,255,.40);
-  --glass-border:rgba(31,35,41,.07);
-  --glow-1:rgba(104,145,255,.82);
-  --glow-2:rgba(178,112,255,.78);
-  --glow-3:rgba(255,127,215,.74);
-  --glow-4:rgba(255,170,112,.74);
-  --glow-5:rgba(100,224,160,.74);
-  --glow-6:rgba(82,210,242,.78);
+  --glass-bg:rgba(255,255,255,.84);
+  --glass-border:#dce0ed;
   --rail-bg:rgba(255,255,255,.9);
   --drop-bg:rgba(255,255,255,.86);
   --lb-bg:rgba(255,255,255,.94);
@@ -102,7 +96,7 @@
   --grip:#c9ced7;
   --scroll-thumb:rgba(31,35,41,.16);
   --scroll-thumb-hover:rgba(31,35,41,.3);
-  --accent-hover:#4360e8;
+  --accent-hover:#4748d4;
   --selection:rgba(77,107,254,.18);
 
   /* 提示条（重试 / 错误 / 普通提醒） */
@@ -124,33 +118,35 @@
 
   --radius:16px;
   --shadow-sm:0 2px 10px rgba(31,35,41,.05);
+  --ambient:rgba(118,105,255,.07);
+  --composer-shadow:0 9px 32px rgba(49,53,118,.075),0 2px 5px rgba(43,53,120,.04);
   --shadow-md:0 8px 24px rgba(31,35,41,.10);
   --shadow-lg:0 18px 48px rgba(31,35,41,.16);
   --font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Cascadia Code","Roboto Mono","Noto Sans Mono",monospace;
 }
 
-/* 深色主题：和 Typora ds.css 同风格——#1b1c1f 画布、亮蓝强调、彩色标题 */
+/* 深色主题 */
 :root[data-theme="dark"]{
   color-scheme: dark;
 
-  --bg:#1b1c1f;
-  --bg-2:#17181b;
-  --sidebar:#17181b;
-  --panel:#202226;
-  --panel-2:#232428;
-  --conv-bg:#1d1e22;
-  --conv-hover-bg:#282a30;
+  --bg:#151620;
+  --bg-2:#1c1e2b;
+  --sidebar:#10111b;
+  --panel:#202230;
+  --panel-2:#282b3c;
+  --conv-bg:transparent;
+  --conv-hover-bg:#1b1d2b;
   --conv-active-border:rgba(123,147,255,.42);
 
   --border:rgba(255,255,255,.09);
   --border-strong:rgba(255,255,255,.15);
-  --text:#e6e6e6;
-  --text-2:#a8abb2;
-  --muted:#8d929b;
+  --text:#f0f1fd;
+  --text-2:#c3c7dd;
+  --muted:#999fbb;
 
-  --accent:#4d6bfe;
-  --accent-2:#7f94ff;
+  --accent:#6665f1;
+  --accent-2:#a1a5ff;
   --accent-3:#a78bfa;
   --accent-soft:rgba(77,107,254,.14);
 
@@ -161,20 +157,14 @@
   --ok:#3ddc97;
   --ok-soft:rgba(61,220,151,.14);
 
-  --bubble:#252a34;
+  --bubble:#292b44;
   --hover:rgba(255,255,255,.06);
   --hover-strong:rgba(255,255,255,.1);
   --hover-weak:rgba(255,255,255,.03);
 
-  --header-bg:rgba(27,28,31,.86);
-  --glass-bg:rgba(38,42,54,.34);
+  --header-bg:rgba(21,22,32,.88);
+  --glass-bg:rgba(35,37,53,.86);
   --glass-border:rgba(255,255,255,.09);
-  --glow-1:rgba(130,168,255,.88);
-  --glow-2:rgba(200,145,255,.84);
-  --glow-3:rgba(255,150,230,.80);
-  --glow-4:rgba(255,190,135,.78);
-  --glow-5:rgba(130,242,185,.78);
-  --glow-6:rgba(100,225,248,.84);
   --rail-bg:rgba(32,34,38,.92);
   --drop-bg:rgba(27,28,31,.86);
   --lb-bg:rgba(27,28,31,.95);
@@ -235,14 +225,13 @@
   --toast-bg:#26282c;
 
   --shadow-sm:0 2px 10px rgba(0,0,0,.26);
+  --ambient:rgba(118,105,255,.13);
+  --composer-shadow:0 8px 28px rgba(0,0,0,.18);
   --shadow-md:0 8px 24px rgba(0,0,0,.38);
   --shadow-lg:0 18px 48px rgba(0,0,0,.52);
 }
 
-/* 渐变纹样保持固定，只动画滤镜色相和透明度，不在主线程逐帧重算 --glow-angle。 */
-@keyframes glowHue{from{filter:hue-rotate(0deg)}to{filter:hue-rotate(360deg)}}
-@keyframes glowBreathe{0%,100%{opacity:.56}50%{opacity:.92}}
-@keyframes glowAura{0%,100%{opacity:calc(var(--aura-peak,.5) * .68)}50%{opacity:var(--aura-peak,.5)}}
+@keyframes glowBreathe{0%,100%{opacity:.56}50%{opacity:.95}}
 
 *{box-sizing:border-box}
 html,body{height:100%}

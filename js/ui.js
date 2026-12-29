@@ -93,7 +93,8 @@ function saveRename() {
   conv.updatedAt = Date.now();
   saveState();
   closeModal('renameModal');
-  renderAll();
+  renderConversationList();
+  renderHeader(conv);
   toast('标题已更新');
 }
 
@@ -135,6 +136,7 @@ function deleteActiveConversation() {
 function closeSidebar() {
   $('#sidebar').classList.remove('open');
   $('#sidebarOverlay').classList.remove('show');
+  syncSidebarToggle();
 }
 
 // ---------- 设置弹窗 ----------
@@ -251,7 +253,7 @@ function saveApiSettings() {
   }
   flushState();
   closeModal('apiModal');
-  renderAll();
+  renderAll({ preserveMessages: true });
   toast('已保存 · ' + activeApi().name + ' / ' + activeApi().model);
 
   if (state.pending && !state.pending.autoPaused && previous.apiKey !== activeApi().apiKey) {
@@ -373,6 +375,10 @@ async function importDataFile(file) {
 
 async function clearAllData() {
   if (!confirm('确定清空全部对话、参数和 API Key 吗？此操作无法撤销。')) return;
+  clearTimeout(draftTimer);
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  await persistChain;
   try { localStorage.removeItem(LEGACY_KEY); } catch (e) {}
   try { await idbDelete(DB_KEY); } catch (e) { console.warn(e); }
   state = normalizeState({}, false);
@@ -430,17 +436,17 @@ function railNearestItem(rail, clientY) {
   return best;
 }
 
+let hoveredRail = null;
+let hoveredItem = null;
+
 function railSetHover(rail, item) {
-  $$('.pane-rail .rail-item.is-hover').forEach(function (el) {
-    if (el !== item) el.classList.remove('is-hover');
-  });
-  $$('.pane-rail.has-hover').forEach(function (el) {
-    if (el !== rail) el.classList.remove('has-hover');
-  });
-  if (rail && item) {
-    item.classList.add('is-hover');
-    rail.classList.add('has-hover');
-  }
+  if (hoveredItem === item && hoveredRail === rail) return;
+  if (hoveredItem) hoveredItem.classList.remove('is-hover');
+  if (hoveredRail !== rail && hoveredRail) hoveredRail.classList.remove('has-hover');
+  hoveredRail = rail;
+  hoveredItem = item;
+  if (rail) rail.classList.toggle('has-hover', !!item);
+  if (item) item.classList.add('is-hover');
 }
 
 function railClearHover() {
@@ -448,10 +454,21 @@ function railClearHover() {
 }
 
 function bindEvents() {
+  function syncMotion() {
+    document.documentElement.classList.toggle('motion-paused', document.hidden || !document.hasFocus());
+  }
+  document.addEventListener('visibilitychange', syncMotion);
+  window.addEventListener('blur', syncMotion);
+  window.addEventListener('focus', syncMotion);
+  syncMotion();
   const newChatBtn = $('#newChatBtn');
   if (newChatBtn) newChatBtn.addEventListener('click', createNewConversation);
   const searchInput = $('#searchInput');
-  if (searchInput) searchInput.addEventListener('input', renderConversationList);
+  let searchTimer;
+  if (searchInput) searchInput.addEventListener('input', function () {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(renderConversationList, 120);
+  });
 
   const convList = $('#conversationList');
   convList.addEventListener('click', function (e) {
@@ -489,6 +506,7 @@ function bindEvents() {
   if (themeBtn) themeBtn.addEventListener('click', themeToggle);
   const sidebarToggle = $('#sidebarToggle');
   if (sidebarToggle) sidebarToggle.addEventListener('click', sidebarToggleClick);
+  drawerLayout.addEventListener('change', closeSidebar);
   const overlay = $('#sidebarOverlay');
   if (overlay) overlay.addEventListener('click', closeSidebar);
 

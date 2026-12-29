@@ -22,8 +22,10 @@ function renderAll(options) {
   $('#apiDot').classList.toggle('on', !!api.apiKey);
   $('#apiCurrent').textContent = api.name;
   $('#apiSettingsBtn').title = api.name + ' / ' + api.model + (api.apiKey ? '' : '（未填密钥）');
-  $$('.pane-input').forEach(function (input) {
-    input.placeholder = '给 ' + api.model + ' 发消息…';
+  $$('.model-picker').forEach(function (btn) {
+    btn.querySelector('.model-label').textContent = api.model;
+    btn.title = api.name + ' · 切换模型或配置 API';
+    btn.parentElement.querySelector('.setup-key').classList.toggle('hidden', !!api.apiKey);
   });
 }
 
@@ -40,7 +42,15 @@ function renderWorkspace(options) {
     if (!root) continue;
     const visible = i < layout;
     root.classList.toggle('hidden', !visible);
-    if (!visible) continue;
+    if (!visible) {
+      // 缩减布局时同时释放已隐藏的消息、图表和输入草稿 DOM。
+      if (root.querySelector('.pane-messages').firstChild) {
+        root.querySelector('.pane-messages').replaceChildren();
+        root.querySelector('.pane-input').value = '';
+      }
+      paneMessageWindows[i] = null;
+      continue;
+    }
     const conv = paneViewConv(i);
     renderPaneState(i, conv);
     if (!conv) {
@@ -60,7 +70,7 @@ function renderPaneState(index, conv) {
   if (!root) return;
   root.classList.toggle('is-empty', !conv);
   root.classList.toggle('is-active', index === activePane);
-  root.classList.toggle('is-draft', draftPane === index && !paneIds[index]);
+  root.classList.toggle('is-draft', !!conv && !conv.messages.length);
 }
 
 function renderPane(index, conv, preserveMessages) {
@@ -68,7 +78,8 @@ function renderPane(index, conv, preserveMessages) {
   if (!root || !conv) return;
   renderPaneHeader(index, conv);
   // 仅改变窗格排布时保留消息 DOM：既避免重建整段对话，也保住数据里的滚动位置和阅读锚点。
-  if (!preserveMessages) renderPaneMessages(index, conv);
+  const mounted = paneMessageWindows[index];
+  if (!preserveMessages || !mounted || mounted.convId !== conv.id) renderPaneMessages(index, conv);
   renderPaneRail(index, conv);
   const input = root.querySelector('.pane-input');
   if (input) {
@@ -92,8 +103,9 @@ function renderPaneHeader(index, conv) {
   if (!root || !conv) return;
   const title = root.querySelector('.pane-title');
   if (title) {
+    title.disabled = !conv.messages.length;
     title.textContent = conv.title || '新对话';
-    title.title = '点击修改对话标题';
+    title.title = title.disabled ? '' : '点击修改对话标题';
   }
   const pinBtn = root.querySelector('.pane-pin');
   if (pinBtn) {
@@ -101,6 +113,9 @@ function renderPaneHeader(index, conv) {
     pinBtn.title = conv.pinned ? '取消置顶当前对话' : '置顶当前对话';
   }
 }
+
+// 按对话复用侧栏节点。切窗、收发消息时，只重建内容有变化的行。
+const conversationRows = new WeakMap();
 
 function renderConversationList() {
   const list = $('#conversationList');
@@ -120,40 +135,75 @@ function renderConversationList() {
   });
 
   if (!filtered.length) {
-    list.innerHTML = '<div class="list-empty">' + (state.conversations.length ? '没有匹配的对话' : '暂无对话') + '</div>';
+    list.innerHTML = '<div class="list-empty">' +
+      '<svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.5" stroke-linejoin="round"><path d="M3 6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H9l-5 3v-4a3 3 0 0 1-1-2Z"/><path d="M7 9h10M7 13h6"/></svg>' +
+      (query ? '没有匹配的对话' : '暂无对话') + '</div>';
     return;
   }
 
-  list.innerHTML = filtered.map(function (c) {
-    const last = c.messages.slice().reverse().find(function (m) {
-      return (m.content && m.content.trim()) || (m.attachments && m.attachments.length);
-    });
-    let preview = '暂无消息';
-    if (last) {
-      if (last.content && last.content.trim()) preview = stripMarkdown(last.content);
-      else preview = '📎 ' + last.attachments.map(function (a) { return a.name; }).join('、');
+  let cursor = list.firstElementChild;
+  filtered.forEach(function (c) {
+    let last;
+    for (let i = c.messages.length - 1; i >= 0; i--) {
+      const m = c.messages[i];
+      if ((m.content && m.content.trim()) || (m.attachments && m.attachments.length)) {
+        last = m;
+        break;
+      }
     }
-    const active = c.id === state.activeId ? ' active' : '';
-    const pinned = !!c.pinned;
-    const pending = state.pending && state.pending.conversationId === c.id;
-    return '' +
-      '<div class="conv-item' + active + (pinned ? ' pinned' : '') + '" data-id="' + escapeHtml(c.id) + '" draggable="true">' +
-        '<div class="conv-title">' +
-          (pinned ? '<span class="conv-pin-badge" title="已置顶">' + ICON_PIN + '</span>' : '') +
-          '<span class="conv-title-text">' + escapeHtml(c.title || '新对话') + '</span>' +
-          (pending ? '<span class="pending-dot" title="有请求待重试"></span>' : '') +
-          '<span class="conv-time">' + escapeHtml(formatTime(c.updatedAt)) + '</span>' +
-        '</div>' +
-        '<div class="conv-preview-row">' +
-          '<div class="conv-preview">' + escapeHtml(preview || '暂无消息') + '</div>' +
-          '<div class="conv-actions">' +
-            '<button class="conv-act' + (pinned ? ' on' : '') + '" type="button" data-pin="' + escapeHtml(c.id) + '" title="' + (pinned ? '取消置顶' : '置顶对话') + '">' + ICON_PIN + '</button>' +
-            '<button class="conv-act" type="button" data-rename="' + escapeHtml(c.id) + '" title="重命名对话">' + ICON_PENCIL + '</button>' +
-            '<button class="conv-act del" type="button" data-del="' + escapeHtml(c.id) + '" title="删除对话">' + ICON_TRASH + '</button>' +
-          '</div>' +
+    const pending = !!state.pending && state.pending.conversationId === c.id;
+    const time = formatTime(c.updatedAt);
+    let row = conversationRows.get(c);
+    if (!row || row.title !== c.title || row.pinned !== c.pinned || row.pending !== pending ||
+        row.time !== time || row.last !== last || row.content !== (last && last.content)) {
+      if (row && row.el.parentNode === list) {
+        if (cursor === row.el) cursor = cursor.nextElementSibling;
+        row.el.remove();
+      }
+      row = {
+        el: createConversationRow(c, last, time, pending),
+        title: c.title, pinned: c.pinned, time, pending, last, content: last && last.content
+      };
+      conversationRows.set(c, row);
+    }
+    row.el.classList.toggle('active', c.id === state.activeId);
+    if (cursor === row.el) cursor = cursor.nextElementSibling;
+    else list.insertBefore(row.el, cursor);
+  });
+  while (cursor) {
+    const next = cursor.nextElementSibling;
+    cursor.remove();
+    cursor = next;
+  }
+}
+
+function createConversationRow(c, last, time, pending) {
+  let preview = '暂无消息';
+  if (last) {
+    if (last.content && last.content.trim()) preview = stripMarkdown(last.content);
+    else preview = '📎 ' + last.attachments.map(function (a) { return a.name; }).join('、');
+  }
+  const pinned = !!c.pinned;
+  const el = document.createElement('div');
+  el.className = 'conv-item' + (pinned ? ' pinned' : '');
+  el.dataset.id = c.id;
+  el.draggable = true;
+  el.innerHTML =
+      '<div class="conv-title">' +
+        (pinned ? '<span class="conv-pin-badge" title="已置顶">' + ICON_PIN + '</span>' : '') +
+        '<span class="conv-title-text">' + escapeHtml(c.title || '新对话') + '</span>' +
+        (pending ? '<span class="pending-dot" title="有请求待重试"></span>' : '') +
+        '<span class="conv-time">' + escapeHtml(time) + '</span>' +
+      '</div>' +
+      '<div class="conv-preview-row">' +
+        '<div class="conv-preview">' + escapeHtml(preview || '暂无消息') + '</div>' +
+        '<div class="conv-actions">' +
+          '<button class="conv-act' + (pinned ? ' on' : '') + '" type="button" data-pin="' + escapeHtml(c.id) + '" title="' + (pinned ? '取消置顶' : '置顶对话') + '">' + ICON_PIN + '</button>' +
+          '<button class="conv-act" type="button" data-rename="' + escapeHtml(c.id) + '" title="重命名对话">' + ICON_PENCIL + '</button>' +
+          '<button class="conv-act del" type="button" data-del="' + escapeHtml(c.id) + '" title="删除对话">' + ICON_TRASH + '</button>' +
         '</div>' +
       '</div>';
-  }).join('');
+  return el;
 }
 
 function renderHeader(conv) {
@@ -301,7 +351,6 @@ function renderPaneMessages(index, conv, options) {
   box.innerHTML = '';
   if (!len) {
     rs.from = 0;
-    box.innerHTML = welcomeHTML();
     return;
   }
   const frag = document.createDocumentFragment();
@@ -326,8 +375,6 @@ function appendMessageToPane(index, msg, conv) {
   if (!box || !conv || !msg) return false;
   const rs = paneMessageWindows[index];
   if (!rs || rs.convId !== conv.id) return false;
-  const welcome = box.querySelector('.welcome');
-  if (welcome) box.innerHTML = '';
   box.appendChild(createMessageElement(msg, conv));
   // 新消息追加在后，最旧的节点会随着发送逐步移出 DOM；下滚/上翻加载的历史不会被无故清掉，
   // 只有它落在最新一个批次之外时才修剪，这样窗口有界而完整数据不受影响。
@@ -362,7 +409,12 @@ function loadOlderMessagesInPane(index) {
   const epoch = rs.epoch;
   try {
     const frag = document.createDocumentFragment();
-    for (let i = nextFrom; i < oldFrom; i++) frag.appendChild(createMessageElement(conv.messages[i], conv));
+    for (let i = nextFrom; i < oldFrom; i++) {
+      const el = createMessageElement(conv.messages[i], conv);
+      // 补载旧消息时不播放上移动画，避免定位坐标在滚动期间变化。
+      el.style.animation = 'none';
+      frag.appendChild(el);
+    }
     box.insertBefore(frag, box.firstElementChild);
     rs.from = nextFrom;
     if (anchor) {
@@ -381,7 +433,8 @@ function keepPaneAnchorDuringSettle(index, viewport, anchor, anchorTop, rs, epoc
   let expectedTop = viewport.scrollTop;
   const deadline = performance.now() + 2400;
   function tick() {
-    if (paneMessageWindows[index] !== rs || rs.epoch !== epoch || !anchor.isConnected || !viewport.isConnected) return;
+    if (paneNavigationLocks[index] || paneMessageWindows[index] !== rs || rs.epoch !== epoch ||
+        !anchor.isConnected || !viewport.isConnected) return;
     // 用户滚轮/拖动/导航已改变位置：放弃补偿，不能和用户抢滚动条。
     if (Math.abs(viewport.scrollTop - expectedTop) > 1) return;
     const top = anchor.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
@@ -435,29 +488,6 @@ function ensureMessageRendered(index, conv, msgId) {
   }
   el = getMessageElIn(root, msgId);
   return el || null;
-}
-
-function welcomeHTML() {
-  const api = activeApi();
-  const quick = [
-    { title: '写一段自我介绍', desc: '适用于技术岗位的简洁版本', prompt: '帮我写一段简洁有力的自我介绍，适用于技术岗位。' },
-    { title: '解释一个概念', desc: '用通俗语言解释 RAG', prompt: '请用通俗易懂的语言解释什么是 RAG，并举一个实际例子。' },
-    { title: '写一个小工具', desc: '带注释的 Python 脚本', prompt: '请用 Python 写一个批量重命名文件的脚本，并加详细注释。' },
-    { title: '整理行动清单', desc: '把零散想法变成计划', prompt: '我有一堆零散的想法，请帮我整理成优先级清晰的行动清单。' }
-  ];
-  return '' +
-    '<div class="welcome">' +
-      '<div class="welcome-mark">' + (api.id === 'deepseek' ? 'DS' : 'AI') + '</div>' +
-      '<h2>今天想聊点什么？</h2>' +
-      '<p>' + escapeHtml(api.name) + ' · <b>' + escapeHtml(api.model) + '</b></p>' +
-      (!api.apiKey ? '<div class="welcome-setup"><button class="primary-btn" type="button" data-action="open-api">先配置 API Key</button></div>' : '') +
-      '<div class="suggestions">' +
-        quick.map(function (q) {
-          return '<button class="suggestion" type="button" data-prompt="' + escapeHtml(q.prompt) + '">' +
-            '<b>' + escapeHtml(q.title) + '</b><span>' + escapeHtml(q.desc) + '</span></button>';
-        }).join('') +
-      '</div>' +
-    '</div>';
 }
 
 function messageActionsHTML(role) {
@@ -537,7 +567,6 @@ function createMessageElement(msg, conv) {
     }
   } else {
     el.innerHTML = '' +
-      '<div class="avatar"></div>' +
       '<div class="msg-body">' +
         '<div class="msg-name"><span class="provider-name"></span> <span class="model-tag"></span></div>' +
         '<details class="reasoning hidden"><summary>思考过程</summary><div class="reasoning-body"></div></details>' +
@@ -555,10 +584,10 @@ function createMessageElement(msg, conv) {
 const assistantHtmlCache = new WeakMap();
 function paintAssistant(el, msg, conv) {
   const provider = msg.provider || (/^deepseek-/i.test(msg.model || '') ? 'DeepSeek' : 'AI');
-  el.querySelector('.avatar').textContent = provider === 'DeepSeek' ? 'DS' : 'AI';
-  el.querySelector('.provider-name').textContent = provider;
+  const name = el.querySelector('.provider-name');
+  if (name.textContent !== provider) name.textContent = provider;
   const modelTag = el.querySelector('.model-tag');
-  if (modelTag) modelTag.textContent = msg.model || '';
+  if (modelTag.textContent !== (msg.model || '')) modelTag.textContent = msg.model || '';
 
   const reasoning = el.querySelector('.reasoning');
   const reasoningBody = el.querySelector('.reasoning-body');
@@ -645,12 +674,12 @@ function paintAssistant(el, msg, conv) {
 }
 
 function getMessageEl(id) {
-  return $$('.pane-messages .msg').find(function (el) { return el.dataset.id === id; }) || null;
+  return getMessageElIn(document, id);
 }
 
 function getMessageElIn(root, id) {
   if (!root) return null;
-  return $$('.pane-messages .msg', root).find(function (el) { return el.dataset.id === id; }) || null;
+  return root.querySelector('.pane-messages .msg[data-id="' + CSS.escape(id) + '"]');
 }
 
 function updateAssistantElement(msg) {
@@ -753,11 +782,12 @@ function scrollToMessage(msgEl) {
   if (!viewport || !msgEl) return;
   const rect = msgEl.getBoundingClientRect();
   const vRect = viewport.getBoundingClientRect();
-  const target = viewport.scrollTop + rect.top - vRect.top - 16;
+  const inset = viewport.parentElement.querySelector('.pane-head').offsetHeight + 14;
+  const target = viewport.scrollTop + rect.top - vRect.top - inset;
   const maxScroll = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
   const destination = Math.min(maxScroll, Math.max(0, target));
   if (Math.abs(viewport.scrollTop - destination) > 1) {
-    paneNavigationLocks[targetPane] = { el: msgEl, to: destination };
+    paneNavigationLocks[targetPane] = { el: msgEl, to: destination, inset };
   } else {
     paneNavigationLocks[targetPane] = null;
   }
@@ -778,15 +808,15 @@ function keepNavigationTargetDuringSettle(index, viewport, lock) {
   function tick() {
     if (paneNavigationLocks[index] !== lock || !lock.el.isConnected || !viewport.isConnected) return;
     if (Math.abs(viewport.scrollTop - lock.to) <= 1) {
-      const delta = lock.el.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 16;
+      const delta = lock.el.getBoundingClientRect().top - viewport.getBoundingClientRect().top - lock.inset;
       if (Math.abs(delta) > 0.5) {
         const maxScroll = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
         const next = Math.min(maxScroll, Math.max(0, viewport.scrollTop + delta));
         if (Math.abs(next - viewport.scrollTop) > 0.5) {
           viewport.scrollTop = next;
           lock.to = next;
-        }
-        stableFrames = 0;
+          stableFrames = 0;
+        } else if (++stableFrames >= 20) return;
       } else if (++stableFrames >= 20) {
         return;
       }
@@ -824,8 +854,7 @@ const PANE_SCROLL_ANCHOR_SELECTOR = [
   '.pane-messages .msg.user .msg-content',
   '.pane-messages .msg-name',
   '.pane-messages .msg-status',
-  '.pane-messages .msg-actions',
-  '.pane-messages .welcome'
+  '.pane-messages .msg-actions'
 ].join(',');
 
 function paneScrollSnapshot(viewport) {
@@ -899,7 +928,10 @@ function restorePaneScrollAnchors(snapshots) {
   });
 }
 
+// 原生按内容撑高时，不在每个输入事件中强制读取布局。
+const nativeAutoGrow = CSS.supports('field-sizing', 'content');
 function autoGrow(target) {
+  if (nativeAutoGrow) return;
   const input = target && target.style ? target : activePaneQuery('.pane-input');
   if (!input) return;
   input.style.height = 'auto';
@@ -953,9 +985,9 @@ function renderPaneComposerStatus(index, convId) {
   const prevText = el.dataset.statusText || '';
 
   if (s.key === 'idle' || !s.text) {
-    el.dataset.statusKey = 'idle';
-    el.dataset.statusText = '';
     if (prevKey !== 'idle') {
+      el.dataset.statusKey = 'idle';
+      el.dataset.statusText = '';
       el.className = 'pane-status composer-status hidden';
       el.innerHTML = '';
     }
@@ -1038,7 +1070,8 @@ function updatePaneComposer(index) {
   // 一次只允许一个请求；其他窗格仍保留自己的草稿与可输入外观，
   // 点击发送时由 sendMessage 的 pending 守卫提示，不再让整个工作区一起变灰。
   const busy = (!!p && p.conversationId === convId) || (!p && isRequesting && index === activePane);
-  sendBtn.disabled = busy || !hasDraft;
+  const disabled = busy || !hasDraft;
+  if (sendBtn.disabled !== disabled) sendBtn.disabled = disabled;
   updatePaneStopButton(index, convId);
   renderPaneComposerStatus(index, convId);
 }
@@ -1066,6 +1099,8 @@ function loadComposer() {
 
 function scheduleDraftSave(conv, value) {
   if (conv) conv.draft = typeof value === 'string' ? value : '';
+  // 未发送的新对话仅存于内存，输入时无需反复写入整份历史。
+  if (!conv || conv === draftConv) return;
   clearTimeout(draftTimer);
   draftTimer = setTimeout(saveState, 300);
 }

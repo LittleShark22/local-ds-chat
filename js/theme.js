@@ -47,7 +47,7 @@ function themeApply(value, persist) {
 
   // 手机浏览器地址栏 / 桌面浏览器边条的颜色，也跟着换
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', theme === 'dark' ? '#17181a' : '#ffffff');
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#151620' : '#fdfdff');
 
   try { localStorage.setItem(THEME_STORAGE_KEY, theme); } catch (err) { /* file:// 下可能被禁，忽略 */ }
 
