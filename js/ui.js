@@ -620,7 +620,7 @@ function bindEvents() {
       }
       const stopBtn = e.target.closest('.pane-stop');
       if (stopBtn) {
-        stopGeneration();
+        cancelPending(stopBtn.dataset.action);
         return;
       }
       const attachBtn = e.target.closest('.pane-attach');
@@ -879,8 +879,8 @@ function bindEvents() {
       }
     } else if (action === 'retry') {
       retryPending();
-    } else if (action === 'abandon') {
-      abandonPending();
+    } else if (action === 'abandon' || action === 'stop') {
+      cancelPending(action);
     } else if (action === 'settings') {
       openApiModal();
     }

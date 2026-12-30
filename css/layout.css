@@ -230,6 +230,7 @@
   border-radius:8px;padding:5px 10px;font-size:11px;opacity:.95;transition:background .15s;
 }
 .banner-btn:hover{background:var(--banner-btn-bg-hover);opacity:1}
+.banner-btn:disabled{opacity:.45;cursor:not-allowed}
 
 /* ---------- 多窗格容器 ---------- */
 #workspace{
@@ -450,12 +451,6 @@
   transition:background .15s;
 }
 .stop-btn:hover{background:rgba(229,72,77,.16)}
-.stop-btn.retrying{
-  background:var(--banner-warn-bg);
-  color:var(--banner-warn-text);
-  cursor:default;
-}
-.stop-btn.retrying:hover{background:var(--banner-warn-bg)}
 .send-btn{
   width:35px;height:35px;border-radius:50%;border:none;
   background:var(--accent);color:#fff;

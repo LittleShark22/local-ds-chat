@@ -87,7 +87,7 @@ ai-code/
 | --- | --- |
 | 存储 | `localStorage` → **IndexedDB**（库 `deepseek_flash_local_chat`，表 `app_state`）；首次打开会把旧 localStorage 数据自动迁移过来；写入改成 120ms 合并 + 串行队列；IndexedDB 不可用时回退 localStorage |
 | 显示 | 新增**右侧对话历史导航**，随滚动高亮当前对话；消息区支持**滚动跟随**（用户往上翻就暂停自动滚底）；长对话只挂载最近 20 条，上翻或点历史点自动补载更早消息，完整数据始终保留 |
-| 闪烁修复 | 输入框右下角改成**状态徽章**、停止按钮改成三态（停止 / 重试中 / 隐藏），状态没变就不碰 DOM —— 不再靠反复改 placeholder，重试时输入区不再闪 |
+| 闪烁修复 | 输入框右下角用**状态徽章**显示进度。自动重试期间「放弃」按钮持续可用，发送和等待之间切换时位置保持不变。 |
 | 启动 | `init()` 改为 async；读取失败时降级成空状态，页面照常可用 |
 | 样式 | 新增 `--bg-2` / `--panel-2` 等变量；新增 `@media (max-width:1200px)` 收起历史导航 |
 
@@ -370,7 +370,7 @@ config.js（常量 + state）· utils.js（工具）· store.js（IndexedDB）·
 | `updateAssistantElement()` | **局部更新**：在所有显示该对话的窗格里只更新对应消息，不重建整屏 —— 流式输出的关键性能点 |
 | `renderPaneState()` | 依据对话是否已有消息，切换欢迎页与聊天布局 |
 | `computeComposerStatus()` / `renderPaneComposerStatus()` / `renderComposerStatus()` | 窗格输入区状态徽章；按对话只给目标窗格计算，状态没变就不改文案，重试时不闪；旧的无参数遍历辅助仍保留给整页初始化 |
-| `updatePaneStopButton()` / `updateStopButton()` | 停止按钮三态：停止 / 重试中 / 隐藏（按窗格独立判断、只更新目标窗格） |
+| `updatePaneStopButton()` / `updateStopButton()` | 按窗格显示「停止」或「放弃」，空闲时隐藏按钮 |
 | `beginStreamFollow()` / `streamFollowTick()` | 流式输出时跟随滚动，用户往上翻就暂停（只跟随发起请求的窗格） |
 | `setBanner()` / `updateBanner()` | 顶部那条“失败 / 重试中”的提示条；现在是绝对定位悬浮层，只改自身的显示与文案，不会挤压 `#workspace` |
 | `updatePaneComposer(index)` / `updateComposerForConv(convId)` | **局部更新**：只读目标窗格的输入区，设置发送按钮能否点，并同步该窗格的停止按钮与状态徽章；请求中的 `busy` 只认当前 `pending.conversationId` 对应的窗格，其他窗格保持自己的草稿/可编辑外观 |
@@ -383,8 +383,8 @@ config.js（常量 + state）· utils.js（工具）· store.js（IndexedDB）·
 - `sendMessage(raw)`：发消息的入口。校验 → 建 user 消息 → 记录 `state.pending` → 存盘 → 刷新界面 → 交给 `performRequest()`。
 - **多窗格路由**：发送时取当前焦点窗格的对话（草稿会自动 `promoteDraftConv()` 转正后放进列表）；请求过程中的流式正文、停止按钮、状态徽章和 composer 都按 `conv.id`/`paneIndexOfConv(conv.id)` 定位目标窗格后局部刷新，`performRequest()` 及取消/重试/放弃/自动重试分支调用 `updateComposerForConv(convId)`，不会因为全局请求标志而把其他窗格的发送按钮一起变灰或重建。输入事件只更新正在输入的那个窗格；`renderPendingFiles()` 也只重置实际有内容的附件条并更新 active 窗格，不会无差别写其他窗格的 DOM。顶部提示条是 `#main` 的绝对定位浮层，不参与布局流，所以发送/重试/失败/结束时显示或隐藏它都不会让整个工作区（以及其他窗格）上下抖动。
 - `performRequest()`：最长的一个函数，编排整个流程：可选联网搜索（`runAgenticSearch()` —— AI 自己决定搜几轮、每轮搜几个网页）→ 流式请求 → 每段回调写进消息对象 → 完成 / 失败 / 中断的处理。
-- `stopGeneration()`：`AbortController.abort()` 停掉请求。
-- `retryPending()` / `abandonPending()`：手动重试 / 放弃。二者都不删除完整对话里的可见记录；之后发新问题时，被取消、失败或放弃的提问与残片不会进入接口上下文，成功重试的回答则会恢复正常作为历史。
+- `cancelPending(action)` 清除重试定时器，中断当前请求并立即恢复输入区。「停止」保留已生成的内容，「放弃」还会移除空的失败占位。取消后可以直接发送新消息，旧请求的结果和错误都会被忽略。
+- `retryPending()` 手动重试。请求发送期间「立即重试」暂时禁用，避免重复发送。「暂停」只暂停后续重试，当前请求仍可完成。
 - `scheduleAutoRetry()` / `clearReloadTimers()`：自动重试的定时器（**不刷新页面**，只是重新发一次请求）。
 
 ### `js/ui.js` —— 交互层
@@ -467,7 +467,7 @@ chat.js  performRequest()
    ▼
    成功：state.pending = null → saveState() → 重绘 → 结束
    失败：写 placeholder.error → 提示条 → scheduleAutoRetry()（0.2s 后自动重发）
-   停止：AbortController.abort() → 标记 stopped
+   停止或放弃 → 清除定时器和 state.pending → 中断当前请求 → 更新消息并保存
 ```
 
 数据从请求到落盘只经过一条路径：`api → chat → state(store) → render`。这是本目录最值得学的地方：**同一个数据只存在 `state` 一份，页面永远是它的投影**。多窗口只是同一份数据的不同“取景框”：`workspace.js` 决定哪个窗格显示哪个对话，`render.js` 在流式更新时按 `conv.id` 找到显示它的那个窗格重画，数据本身不分叉。
@@ -499,7 +499,7 @@ chat.js  performRequest()
 | 欢迎页的四个快捷问题 | `index.html` | `#paneTemplate` 中的 `.suggestions` 和各按钮的 `data-prompt` |
 | 接口地址怎么拼 | `js/api.js` | `getEndpoint()`（第 123 行）/ `getSearchEndpoint()`（第 13 行） |
 | 请求体带哪些参数 | `js/api.js` | `buildRequestPayload()`（第 131 行） |
-| 自动重试的节奏 | `js/chat.js` | `scheduleAutoRetry()`（第 422 行） |
+| 自动重试的节奏 | `js/chat.js` | `scheduleAutoRetry()` |
 | 哪些错误才重试 | `js/api.js` | `isRetryableError()`（第 315 行） |
 | 联网搜索最多搜几轮、总共几页 | `js/search.js` | `SEARCH_MAX_ROUNDS`（第 17 行）/ `SEARCH_MAX_PAGES`（第 18 行） |
 | AI 什么时候该搜、每条搜几个 | `js/search.js` | `searchPlannerSystem()`（第 48 行） |

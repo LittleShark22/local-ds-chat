@@ -52,12 +52,7 @@ async function init() {
       updateBanner();
       updateComposerState();
     } else {
-      state.pending.autoRetrying = true;
-      updateBanner();
-      updateComposerState();
-      setTimeout(function () {
-        if (state.pending && !state.pending.autoPaused && !isRequesting) performRequest({ auto: true });
-      }, 200);
+      scheduleAutoRetry(200);
     }
   } else {
     setTimeout(function () {

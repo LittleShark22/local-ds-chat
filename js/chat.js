@@ -35,7 +35,6 @@ async function performRequest(opts) {
   isRequesting = true;
   isStreaming = false;
   isSearching = false;
-  userAborted = false;
   pending.attempt = (Number(pending.attempt) || 0) + 1;
 
   if (!auto) {
@@ -111,6 +110,7 @@ async function performRequest(opts) {
       updateBanner();
 
       const reportSearch = function (info) {
+        if (controller.signal.aborted) return;
         placeholder.searchInfo = info;
         if (paneIndexOfConv(conv.id) >= 0) updateAssistantElement(placeholder);
       };
@@ -122,6 +122,7 @@ async function performRequest(opts) {
           controller.signal,
           reportSearch
         );
+        if (controller.signal.aborted) return;
         userMsg.searchSources = searchRun.sources;
         userMsg.searchError = (!searchRun.sources.length && searchRun.errors.length)
           ? searchRun.errors[0]
@@ -134,6 +135,7 @@ async function performRequest(opts) {
           toast('没有找到相关网页，改为直接回答');
         }
       } catch (searchErr) {
+        if (controller.signal.aborted) return;
         if (searchErr && searchErr.name === 'AbortError') throw searchErr;
         userMsg.searchSources = userMsg.searchSources || [];
         userMsg.searchError = (searchErr && searchErr.message) ? searchErr.message : '搜索失败';
@@ -156,6 +158,7 @@ async function performRequest(opts) {
     let streamPaintRaf = 0;
 
     const onDelta = function (nextContent, nextReasoning) {
+      if (controller.signal.aborted) return;
       content = nextContent;
       reasoning = nextReasoning;
       placeholder.content = content;
@@ -201,6 +204,7 @@ async function performRequest(opts) {
 
     const payload = buildRequestPayload(conv, pending.userMessageId);
     const result = await callChatApi(payload, controller.signal, onDelta);
+    if (controller.signal.aborted) return;
     content = result.content || content;
     reasoning = result.reasoning || reasoning;
     placeholder.content = content;
@@ -232,65 +236,49 @@ async function performRequest(opts) {
     updateBanner();
     updateComposerForConv(conv.id);
   } catch (err) {
+    // 取消时已同步清理。旧请求迟到的错误不能再触发重试。
+    if (controller.signal.aborted) return;
     isStreaming = false;
     isSearching = false;
     autoFollow = false;
 
-    if (userAborted) {
-      placeholder.pending = false;
-      placeholder.stopped = true;
-      placeholder.error = null;
-      placeholder.ts = Date.now();
-      if (placeholder.reasoningStartedAt && !placeholder.reasoningEndedAt) {
-        placeholder.reasoningEndedAt = placeholder.ts;
-      }
-      conv.updatedAt = Date.now();
-      state.pending = null;
-      stopReasoningTimer();
-      saveState();
-      if (paneIndexOfConv(conv.id) >= 0) updateAssistantElement(placeholder);
-      renderConversationList();
-      updateBanner();
-      toast('已停止生成');
+    const message = (err && err.message) ? err.message : '网络请求失败';
+    const prevError = placeholder.error;
+
+    placeholder.pending = false;
+    placeholder.error = message;
+    placeholder.stopped = false;
+    placeholder.ts = Date.now();
+    if (placeholder.reasoningStartedAt && !placeholder.reasoningEndedAt) {
+      placeholder.reasoningEndedAt = placeholder.ts;
+    }
+    pending.lastError = message;
+    pending.lastErrorAt = Date.now();
+
+    if (prevError !== message && paneIndexOfConv(conv.id) >= 0) updateAssistantElement(placeholder);
+    if (!quiet) renderConversationList();
+
+    if (state.autoRetry && !pending.autoPaused && isRetryableError(err)) {
+      scheduleAutoRetry();
     } else {
-      const message = (err && err.message) ? err.message : '网络请求失败';
-      const prevError = placeholder.error;
-
-      placeholder.pending = false;
-      placeholder.error = message;
-      placeholder.stopped = false;
-      placeholder.ts = Date.now();
-      if (placeholder.reasoningStartedAt && !placeholder.reasoningEndedAt) {
-        placeholder.reasoningEndedAt = placeholder.ts;
-      }
-      pending.lastError = message;
-      pending.lastErrorAt = Date.now();
-
-      if (paneIndexOfConv(conv.id) >= 0) {
-        if (prevError !== message) updateAssistantElement(placeholder);
-      }
-      if (!quiet) renderConversationList();
-
-      if (state.autoRetry && !pending.autoPaused && isRetryableError(err)) {
-        scheduleAutoRetry();
-      } else {
-        pending.autoRetrying = false;
-        stopReasoningTimer();
-        updateBanner();
-      }
+      pending.autoRetrying = false;
+      stopReasoningTimer();
     }
   } finally {
-    currentAbort = null;
-    isStreaming = false;
-    isSearching = false;
-    isRequesting = false;
-    const activeConv = getActiveConv();
-    const stillActive = activeConv && activeConv.messages.some(function (m) {
-      return m.role === 'assistant' && m.pending && m.reasoningStartedAt && !m.reasoningEndedAt;
-    });
-    if (!stillActive) stopReasoningTimer();
-    updateComposerForConv(conv.id);
-    updateBanner();
+    // 取消后可以立即发送新消息，旧请求只能收尾自己的状态。
+    if (currentAbort === controller) {
+      currentAbort = null;
+      isStreaming = false;
+      isSearching = false;
+      isRequesting = false;
+      const activeConv = getActiveConv();
+      const stillActive = activeConv && activeConv.messages.some(function (m) {
+        return m.role === 'assistant' && m.pending && m.reasoningStartedAt && !m.reasoningEndedAt;
+      });
+      if (!stillActive) stopReasoningTimer();
+      updateComposerForConv(conv.id);
+      updateBanner();
+    }
   }
 }
 
@@ -363,18 +351,6 @@ function sendMessage(raw) {
   updateRailActive();
 }
 
-/**
- * 「停止」按钮只负责中止正在进行的请求。
- * 取消重试（暂停 / 放弃）统一交给顶部提示条处理。
- */
-function stopGeneration() {
-  if (!isRequesting || !currentAbort) return;
-  userAborted = true;
-  try { currentAbort.abort(); } catch (e) {}
-  updateBanner();
-  updateComposerForConv(state.pending && state.pending.conversationId);
-}
-
 function retryPending() {
   const pending = state.pending;
   if (!pending || isRequesting) return;
@@ -388,41 +364,49 @@ function retryPending() {
   performRequest();
 }
 
-function abandonPending() {
+// 「停止」保留已生成的内容，「放弃」同时移除空的失败占位。
+function cancelPending(action) {
   const pending = state.pending;
   if (!pending) return;
-  if (isRequesting) return;
-
+  const abandon = action === 'abandon';
   clearReloadTimers();
+  state.pending = null;
+  if (currentAbort) currentAbort.abort();
+  currentAbort = null;
+  isRequesting = false;
+  isStreaming = false;
+  isSearching = false;
+  autoFollow = false;
+  stopReasoningTimer();
+
   const conv = getConv(pending.conversationId);
   if (conv) {
     const placeholder = conv.messages.find(function (m) {
       return m.role === 'assistant' && m.replyTo === pending.userMessageId;
     });
     if (placeholder) {
-      if (!placeholder.content && !placeholder.reasoning) {
+      if (abandon && !placeholder.content && !placeholder.reasoning) {
         conv.messages = conv.messages.filter(function (m) { return m.id !== placeholder.id; });
+        if (paneIndexOfConv(conv.id) >= 0) renderMessages(conv);
       } else {
         placeholder.pending = false;
-        placeholder.error = '已放弃本次请求';
+        placeholder.stopped = !abandon;
+        placeholder.error = abandon ? '已放弃本次请求' : null;
+        placeholder.ts = Date.now();
+        if (placeholder.reasoningStartedAt && !placeholder.reasoningEndedAt) {
+          placeholder.reasoningEndedAt = placeholder.ts;
+        }
+        conv.updatedAt = placeholder.ts;
+        if (paneIndexOfConv(conv.id) >= 0) updateAssistantElement(placeholder);
       }
     }
   }
 
-  state.pending = null;
-  isStreaming = false;
-  isSearching = false;
-  autoFollow = false;
-  stopReasoningTimer();
-  saveState();
-  if (paneIndexOfConv(pending.conversationId) >= 0) {
-    const target = getConv(pending.conversationId);
-    if (target) renderMessages(target);
-  }
+  flushState();
   renderConversationList();
   updateBanner();
   updateComposerForConv(pending.conversationId);
-  toast('已放弃本次请求');
+  toast(abandon ? '已放弃本次请求' : '已停止生成');
 }
 
 function clearReloadTimers() {
@@ -433,20 +417,17 @@ function clearReloadTimers() {
   retryDeadline = 0;
 }
 
-function scheduleAutoRetry() {
+function scheduleAutoRetry(delayMs) {
   const p = state.pending;
   if (!p) return;
-  if (retryTimer) {
-    clearTimeout(retryTimer);
-    retryTimer = null;
-  }
-  const delay = Math.max(100, Math.round((Number(state.retryDelaySec) || 0.2) * 1000));
+  clearReloadTimers();
+  const delay = delayMs ?? Math.max(100, Math.round((Number(state.retryDelaySec) || 0.2) * 1000));
   p.autoRetrying = true;
   retryDeadline = Date.now() + delay;
   retryTimer = setTimeout(function () {
     retryTimer = null;
     retryDeadline = 0;
-    if (!state.pending || isRequesting) return;
+    if (state.pending !== p || isRequesting) return;
     if (state.pending.autoPaused) { updateBanner(); updateComposerForConv(state.pending.conversationId); return; }
     performRequest({ auto: true });
   }, delay);

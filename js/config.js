@@ -107,7 +107,6 @@ let isRequesting = false;
 let isStreaming = false;
 let isSearching = false;
 let currentAbort = null;
-let userAborted = false;
 let retryTimer = null;
 let retryDeadline = 0;
 let bannerSig = '';

@@ -1015,12 +1015,7 @@ function renderComposerStatus() {
   }
 }
 
-/**
- * 底部停止按钮三态：
- *  - 正在生成 / 首次请求中    → 「停止」（红色，可点击，只 abort 当前请求）
- *  - 自动重试循环中           → 「重试中」（淡黄色，不可点击）
- *  - 暂停 / 失败等待用户处理  → 隐藏（取消/恢复完全交给顶部提示条）
- */
+// 自动重试期间保持「放弃」可用，避免请求和等待间隙切换时按钮闪动。
 function updatePaneStopButton(index, convId) {
   const root = paneElOf(index);
   const stopBtn = root && root.querySelector('.pane-stop');
@@ -1029,25 +1024,14 @@ function updatePaneStopButton(index, convId) {
   const p = state && state.pending;
   const mine = !!p && p.conversationId === convId;
   const retrying = !!(mine && p.autoRetrying && !p.autoPaused && !isStreaming);
-  const canStop = mine && (isStreaming || (isRequesting && !retrying));
-
-  if (canStop) {
-    stopBtn.classList.remove('hidden');
-    stopBtn.classList.remove('retrying');
-    stopBtn.disabled = false;
-    if (stopBtn.textContent !== '停止') stopBtn.textContent = '停止';
-    stopBtn.title = '停止生成';
-  } else if (retrying) {
-    stopBtn.classList.remove('hidden');
-    stopBtn.classList.add('retrying');
-    stopBtn.disabled = true;
-    if (stopBtn.textContent !== '重试中') stopBtn.textContent = '重试中';
-    stopBtn.title = '正在自动重试，请使用顶部的提示条暂停或放弃';
-  } else {
-    stopBtn.classList.add('hidden');
-    stopBtn.classList.remove('retrying');
-    stopBtn.disabled = false;
-  }
+  const visible = mine && (isRequesting || retrying);
+  stopBtn.classList.toggle('hidden', !visible);
+  if (!visible) return;
+  const action = retrying ? 'abandon' : 'stop';
+  if (stopBtn.dataset.action === action) return;
+  stopBtn.dataset.action = action;
+  stopBtn.textContent = retrying ? '放弃' : '停止';
+  stopBtn.title = retrying ? '放弃本次请求并取消自动重试' : '停止生成';
 }
 
 function updateStopButton() {
@@ -1169,7 +1153,7 @@ function updateBanner() {
 
   if (isSearching) {
     setBanner('info', '<span class="banner-spinner"></span>正在联网搜索网页…', [
-      { label: '停止', action: 'abandon' }
+      { label: '停止', action: 'stop' }
     ]);
     return;
   }
@@ -1186,7 +1170,9 @@ function updateBanner() {
       p.attempt || 1
     );
     const el = $('#retryBanner');
-    if (el) el.title = p.lastError ? '上次错误：' + p.lastError : '连接被重置或中断';
+    const retryBtn = el.querySelector('[data-banner="retry"]');
+    if (retryBtn.disabled !== isRequesting) retryBtn.disabled = isRequesting;
+    el.title = p.lastError ? '上次错误：' + p.lastError : '连接被重置或中断';
     return;
   }
 
